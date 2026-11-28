@@ -1,22 +1,24 @@
 name: Test EP HTTP Fetch
-on:
+"on":
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   diagnostic:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install Playwright and display dependencies
+      - name: Install Playwright and Chrome
         run: |
           python -m pip install playwright
-          sudo apt-get update
-          sudo apt-get install -y xvfb xauth
-          python -m playwright install --with-deps chrome
+          python -m playwright install chrome
       - name: Run one-shot diagnostic
-        run: xvfb-run -a python scripts/testEpHttpFetch.py
+        run: python scripts/testEpHttpFetch.py
