@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 
 import argparse
+import html
 import datetime as _dt
 import re
 import shutil
@@ -312,6 +313,39 @@ def parse_roster_from_whole_segment(segment: str, dbg: bool) -> List[str]:
     return roster_lines
 
 
+def parse_roster_from_stat_table(html_text: str, season: str, dbg: bool) -> List[str]:
+    """Fallback for roster tables with semantic data-stat attributes."""
+    def plain(value: str) -> str:
+        return " ".join(html.unescape(re.sub(r"<[^>]*>", "", value)).split())
+
+    for table in re.findall(r"<table\b[^>]*>.*?</table\s*>", html_text, re.S | re.I):
+        caption = re.search(r"<caption\b[^>]*>(.*?)</caption\s*>", table, re.S | re.I)
+        if not caption or not plain(caption.group(1)).endswith(f"{season} Roster"):
+            continue
+        roster_lines: List[str] = []
+        seen_urls: set[str] = set()
+        for row in re.findall(r"<tr\b[^>]*>(.*?)</tr\s*>", table, re.S | re.I):
+            player = re.search(r'<(?:th|td)\b[^>]*\bdata-stat="player"[^>]*>(.*?)</(?:th|td)\s*>', row, re.S | re.I)
+            born = re.search(r'<(?:th|td)\b[^>]*\bdata-stat="born"[^>]*>(.*?)</(?:th|td)\s*>', row, re.S | re.I)
+            if not player or not born:
+                continue
+            link = re.search(r'<a\b[^>]*\bhref="(/player/[^\"]+)"[^>]*>(.*?)</a\s*>', player.group(1), re.S | re.I)
+            if not link:
+                continue
+            name_pos = re.fullmatch(rf"(.+?)\s*\(({POSITION_TOKEN})\)", plain(link.group(2)))
+            year = re.fullmatch(r"\d{4}", plain(born.group(1)))
+            if not name_pos or not year:
+                debug("Stat-table-parser: ofullständig spelarrad", dbg)
+                return []
+            player_url = "https://www.eliteprospects.com" + html.unescape(link.group(1))
+            if player_url not in seen_urls:
+                roster_lines.append(f"{player_url};{name_pos.group(1).strip()};{name_pos.group(2)};{year.group(0)}")
+                seen_urls.add(player_url)
+        debug(f"Stat-table-parser hittade {len(roster_lines)} spelare", dbg)
+        return roster_lines
+    return []
+
+
 def parse_roster_from_html(html_text: str, season: str, dbg: bool) -> List[str]:
     segment = extract_roster_segment(html_text, season, dbg)
 
@@ -322,7 +356,10 @@ def parse_roster_from_html(html_text: str, season: str, dbg: bool) -> List[str]:
 
     roster_lines = parse_roster_from_whole_segment(segment, dbg)
     debug(f"Parser hittade {len(roster_lines)} spelare med whole-segment-parser", dbg)
-    return roster_lines
+    if roster_lines:
+        return roster_lines
+
+    return parse_roster_from_stat_table(html_text, season, dbg)
 
 
 def run_python_parser(
