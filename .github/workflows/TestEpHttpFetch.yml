@@ -1,0 +1,22 @@
+name: Test EP HTTP Fetch
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Playwright and display dependencies
+        run: |
+          python -m pip install playwright
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth
+          python -m playwright install --with-deps chrome
+      - name: Run one-shot diagnostic
+        run: xvfb-run -a python scripts/testEpHttpFetch.py
