@@ -1,6 +1,6 @@
 #!/bin/bash
 set -eu
-# v1.4: dry-run, isolated publication rehearsal, production.
+# v1.5: dry-run, isolated publication rehearsal, production.
 if [[ $# != 2 || ( "$1" != --dry-run && "$1" != --publish && "$1" != --publish-test ) ]]; then
   echo 'Användning: updateTeamRosters.sh {--dry-run|--publish-test|--publish} INSAMLINGSKATALOG' >&2
   exit 2
@@ -30,6 +30,17 @@ def clean():
     require(not git('status','--porcelain','--untracked-files=no'), 'Spårade ändringar finns. Commit eller hantera dem först.')
 def digest(p): return hashlib.sha256(p.read_bytes()).hexdigest()
 
+def publication_extras():
+    paths=('ep_rosters/output','SeriesAndTeams.html')
+    def listing(*flags):
+        raw=subprocess.check_output(['git','ls-files','-z','--others',*flags,'--',*paths],cwd=root)
+        return {os.fsdecode(x) for x in raw.split(b'\0') if x}
+    ignored=listing('--ignored','--exclude-standard')
+    extras=listing()
+    allowed={x for x in ignored if re.fullmatch(r'ep_rosters/output/(?:alla_spelare|lag_summering)_\d{4}-\d{4}_diff_\d{8}(?:_\d{6})?\.txt',x) and (root/x).is_file() and not (root/x).is_symlink()}
+    require(not extras-allowed,'Oväntade ospårade filer i publiceringsområdet: '+', '.join(sorted(extras-allowed)))
+    return {x:digest(root/x) for x in allowed}
+
 try:
     root = Path(subprocess.check_output(['git','rev-parse','--show-toplevel'], text=True).strip()).resolve()
     source = Path(sys.argv[1]).expanduser().resolve(strict=True)
@@ -50,14 +61,21 @@ try:
             clean()
             require(git('rev-parse','HEAD')==git('rev-parse','origin/main'), 'Lokala commits finns; hantera dem först')
         else:
+            local_history=publication_extras()
             # Clone only committed local content; no remote contact.
             sandbox=Path(tempfile.mkdtemp(prefix='TeamRoster_publish_test_'))
             run('git','clone','--no-local','--branch','main',root,sandbox/'repo')
             root=sandbox/'repo'
             run('git','config','user.name','TeamRoster test')
             run('git','config','user.email','test@example.invalid')
+            for x,h in local_history.items():
+                require(digest(original_root/x)==h,'Historik ändrad: '+x)
+                (root/x).parent.mkdir(parents=True,exist_ok=True)
+                shutil.copy2(original_root/x,root/x)
             print('Isolerat testrepo:',root,flush=True)
         base_sha=git('rev-parse','HEAD')
+        protected=publication_extras()
+        print(f'[OK] {len(protected)} ignorerade historikfiler skyddas',flush=True)
     phase='update'
     season = '2026-2027' 
     teamfile = root/'ep_rosters/lag_2026_2027.txt'
@@ -159,8 +177,14 @@ try:
     # Full rehearsals retain history; subset rehearsals deliberately use fresh aggregates.
     if set(urls)==set(expected) and (root/'ep_rosters/output').is_dir():
         shutil.copytree(root/'ep_rosters/output',output,dirs_exist_ok=True)
+    previous_diffs={p.name:digest(p) for p in output.glob('*_diff_*.txt') if p.is_file()}
     print(f'[OK] {len(teams)} lag, {duplicates} extra dubbletter (original orörda)',flush=True)
     run(sys.executable,root/'scripts/getTeamRosters.py','-tf',work/'teams.txt','-of',work/'offline.txt','-od',output,'-s',season,'-dbg')
+    new_diffs=[p.name for p in output.glob('*_diff_*.txt') if p.name not in previous_diffs]
+    if production or rehearsal:
+        for name,h in previous_diffs.items():
+            require((output/name).is_file() and digest(output/name)==h,'Befintlig diff ändrades: '+name)
+        require(len(new_diffs)==2 and all(re.fullmatch(r'(?:alla_spelare|lag_summering)_'+season+r'_diff_\d{8}_\d{6}\.txt',n) for n in new_diffs),'Oväntade nya diff-filer: '+str(new_diffs))
     total=0; aggregate=[]
     for row in rows:
         name=norm(row.split(';')[1]); lines=(output/name).read_text(encoding='utf-8').splitlines()
@@ -191,15 +215,23 @@ try:
         require(git('rev-parse','HEAD')==base_sha,'HEAD ändrades under bearbetningen')
         dest=root/'ep_rosters/output'
         # Never overwrite untracked files or symlinks in publication paths.
-        require(not git('ls-files','--others','--','ep_rosters/output','SeriesAndTeams.html'), 'Ospårade filer i publiceringsområdet')
+        require(publication_extras()==protected,'Ignorerad historik ändrades under bearbetningen')
+        for x,h in protected.items():
+            p=output/Path(x).name
+            require(p.is_file() and digest(p)==h,'Historik skulle ändras: '+x)
         require(not dest.is_symlink() and not (root/'SeriesAndTeams.html').is_symlink(), 'Symbolisk länk i publiceringsområdet')
         for p in output.rglob('*'):
             require(not p.is_symlink(), 'Symbolisk länk i arbetsresultat')
             q=dest/p.relative_to(output)
             require(not q.is_symlink(), 'Symbolisk länk i produktionsresultat')
-        shutil.copytree(output,dest,dirs_exist_ok=True)
+        protected_names={Path(x).name for x in protected}
+        shutil.copytree(output,dest,dirs_exist_ok=True,ignore=lambda directory,names: protected_names.intersection(names) if Path(directory)==output else set())
         shutil.copy2(work/'SeriesAndTeams.html',root/'SeriesAndTeams.html')
         run('git','add','--','ep_rosters/output','SeriesAndTeams.html')
+        for name in sorted(new_diffs):
+            run('git','add','-f','--','ep_rosters/output/'+name)
+            print('[OK] Ny diff inkluderad i Git: '+name,flush=True)
+        require(publication_extras()==protected,'Skyddad historik ändrades vid installation')
         phase='commit'
         require(bool(git('diff','--cached','--name-only')), 'Inga ändringar att publicera')
         run('git','commit','-m','TeamRoster; '+started.strftime('%Y-%m-%d %H:%M:%S'))
