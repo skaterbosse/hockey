@@ -1,15 +1,15 @@
 #!/bin/bash
 set -eu
-# v1.3: explicitly restricted to safe rehearsal.
-if [[ $# != 2 || "$1" != --dry-run ]]; then
-  echo 'Användning: updateTeamRosters.sh --dry-run INSAMLINGSKATALOG' >&2
-  echo 'Produktionsläge är ännu inte aktiverat.' >&2
+# v1.4: dry-run, isolated publication rehearsal, production.
+if [[ $# != 2 || ( "$1" != --dry-run && "$1" != --publish && "$1" != --publish-test ) ]]; then
+  echo 'Användning: updateTeamRosters.sh {--dry-run|--publish-test|--publish} INSAMLINGSKATALOG' >&2
   exit 2
 fi
 export TZ=Europe/Stockholm
-python3 - "$2" <<'PY'
+python3 - "$2" "$1" <<'PY'
 import datetime, json, os, re, shutil, subprocess, sys, tempfile, unicodedata, runpy, html as html_lib
 from pathlib import Path
+import hashlib, time, urllib.request, fcntl
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
@@ -20,10 +20,46 @@ def require(ok, msg):
 def norm(s): return unicodedata.normalize('NFC', s)
 def run(*args): subprocess.run([str(x) for x in args], check=True, cwd=root)
 work = None
+mode = sys.argv[2]
+production = mode == '--publish'
+rehearsal = mode == '--publish-test'
+phase = 'preflight'
+def git(*args):
+    return subprocess.check_output(['git', *args], cwd=root, text=True).strip()
+def clean():
+    require(not git('status','--porcelain','--untracked-files=no'), 'Spårade ändringar finns. Commit eller hantera dem först.')
+def digest(p): return hashlib.sha256(p.read_bytes()).hexdigest()
+
 try:
     root = Path(subprocess.check_output(['git','rev-parse','--show-toplevel'], text=True).strip()).resolve()
     source = Path(sys.argv[1]).expanduser().resolve(strict=True)
-    season = '2026-2027'
+    original_root = root
+    if production or rehearsal:
+        require(not source.is_relative_to(root), 'Insamlingen måste ligga utanför repot')
+        clean()
+        require(git('branch','--show-current')=='main', 'Kräver main')
+        require(git('rev-parse','--abbrev-ref','@{upstream}')=='origin/main', 'Kräver origin/main')
+        if production:
+            require(shutil.which('gh'), 'GitHub CLI saknas')
+            run('gh','auth','status')
+            require(git('remote','get-url','origin').rstrip('/').endswith('skaterbosse/hockey.git') or git('remote','get-url','origin').rstrip('/').endswith('skaterbosse/hockey'), 'Fel origin')
+            lock=open(Path(git('rev-parse','--absolute-git-dir'))/'teamroster.lock','a')
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            phase='rebase'
+            run('git','pull','--rebase','origin','main')
+            clean()
+            require(git('rev-parse','HEAD')==git('rev-parse','origin/main'), 'Lokala commits finns; hantera dem först')
+        else:
+            # Clone only committed local content; no remote contact.
+            sandbox=Path(tempfile.mkdtemp(prefix='TeamRoster_publish_test_'))
+            run('git','clone','--no-local','--branch','main',root,sandbox/'repo')
+            root=sandbox/'repo'
+            run('git','config','user.name','TeamRoster test')
+            run('git','config','user.email','test@example.invalid')
+            print('Isolerat testrepo:',root,flush=True)
+        base_sha=git('rev-parse','HEAD')
+    phase='update'
+    season = '2026-2027' 
     teamfile = root/'ep_rosters/lag_2026_2027.txt'
     seriesfile = root/'ep_rosters/serier_logos.txt'
     for p in [teamfile, seriesfile, root/'scripts/getTeamRosters.py',root/'scripts/makeTeamCatalog.py']:
@@ -48,9 +84,10 @@ try:
         require(url not in mapping, 'Dubblett i offline.txt: '+url)
         mapping[url]=path
     require(set(mapping)==set(urls), 'offline.txt matchar inte collection.json')
+    if production or rehearsal: require(set(urls)==set(expected), 'Produktionsläge kräver exakt hela aktuella laglistan')
     work=Path(tempfile.mkdtemp(prefix='TeamRoster_dry_run_'))
     require(not work.is_relative_to(root), 'Testkatalog får inte ligga i repot')
-    print('DRY-RUN – ingen publicering',flush=True)
+    print(mode+' – '+('produktion' if production else 'ingen extern publicering'),flush=True)
     print('Testkatalog:',work,flush=True)
     print('Insamling:',started.strftime('%Y-%m-%d %H:%M:%S'),flush=True)
     html_dir=work/'html'; html_dir.mkdir(); output=work/'output'; output.mkdir()
@@ -85,7 +122,7 @@ try:
         headings=re.findall(r'<h2\b[^>]*>(.*?)</h2>',raw,re.I|re.S)
         if any(season in plain(h) and 'Roster' in plain(h) for h in headings) and re.search(r'Roster</h2>.{0,2500}?No Data Found',raw,re.S|re.I): return None
         return '0 spelare utan verifierad tom roster'
-    rows=[]; offline=[]; names=set(); duplicates=0; validation_errors=[]
+    rows=[]; offline=[]; originals={}; names=set(); duplicates=0; validation_errors=[]
     for t in teams:
         url=t['url']; require(url in expected, 'Okänt lag: '+url)
         parts=expected[url]; name=norm(parts[1]); require(name==norm(t['file']) and Path(name).name==name and name.endswith('.txt'), 'Fel filnamn: '+name)
@@ -111,6 +148,7 @@ try:
         if chosen is None:
             validation_errors.append('Ingen giltig HTML-fil för '+base+'.html: '+'; '.join(errors)); continue
         target=html_dir/(base+'.html'); shutil.copy2(chosen,target)
+        originals[chosen]=digest(target)
         rows.append(';'.join(parts)); offline.append(url+';'+str(target))
         print(f'[OK] {t["name"]}: {chosen.name} ({chosen.stat().st_size} byte)',flush=True)
     if validation_errors:
@@ -144,11 +182,64 @@ try:
     require((work/'SeriesAndTeams.html').stat().st_size>0,'Tom HTML-katalog')
     print('[OK] HTML-katalog skapad')
     print('Planerat commit: TeamRoster; '+started.strftime('%Y-%m-%d %H:%M:%S'))
-    print('[SKIP] Rebase, commit, push och radering av original')
-    print('DRY-RUN slutförd:',work)
+    if not (production or rehearsal):
+        print('[SKIP] Rebase, commit, push och radering av original')
+        print('DRY-RUN slutförd:',work)
+    else:
+        phase='install'
+        clean()
+        require(git('rev-parse','HEAD')==base_sha,'HEAD ändrades under bearbetningen')
+        dest=root/'ep_rosters/output'
+        # Never overwrite untracked files or symlinks in publication paths.
+        require(not git('ls-files','--others','--','ep_rosters/output','SeriesAndTeams.html'), 'Ospårade filer i publiceringsområdet')
+        require(not dest.is_symlink() and not (root/'SeriesAndTeams.html').is_symlink(), 'Symbolisk länk i publiceringsområdet')
+        for p in output.rglob('*'):
+            require(not p.is_symlink(), 'Symbolisk länk i arbetsresultat')
+            q=dest/p.relative_to(output)
+            require(not q.is_symlink(), 'Symbolisk länk i produktionsresultat')
+        shutil.copytree(output,dest,dirs_exist_ok=True)
+        shutil.copy2(work/'SeriesAndTeams.html',root/'SeriesAndTeams.html')
+        run('git','add','--','ep_rosters/output','SeriesAndTeams.html')
+        phase='commit'
+        require(bool(git('diff','--cached','--name-only')), 'Inga ändringar att publicera')
+        run('git','commit','-m','TeamRoster; '+started.strftime('%Y-%m-%d %H:%M:%S'))
+        sha=git('rev-parse','HEAD')
+        if rehearsal:
+            print('[OK] Lokal testcommit:',sha)
+            print('[SKIP] Extern push, Pages och radering')
+        else:
+            phase='push'
+            run('git','push','origin','HEAD:main')
+            phase='Pages'
+            # Manual workflow checks out current main. Match the exact run via dispatch response.
+            repo='skaterbosse/hockey'
+            result=subprocess.check_output(['gh','api','--method','POST',f'repos/{repo}/actions/workflows/DeployPagesOnly.yml/dispatches','-f','ref=main','-F','return_run_details=true'],cwd=root,text=True)
+            details=json.loads(result)
+            run_id=details.get('workflow_run_id') or details.get('id')
+            require(run_id,'Ingen entydig workflow-run returnerades; kontrollera Actions manuellt')
+            run('gh','run','watch',str(run_id),'--repo',repo,'--exit-status')
+            phase='verify'
+            wanted=digest(work/'SeriesAndTeams.html')
+            for attempt in range(12):
+                try:
+                    req=urllib.request.Request('https://www.localsport.se/SeriesAndTeams.html?teamroster='+sha+'&attempt='+str(attempt),headers={'Cache-Control':'no-cache'})
+                    with urllib.request.urlopen(req,timeout=20) as response: actual=hashlib.sha256(response.read()).hexdigest()
+                    if actual==wanted: break
+                except Exception as e: print('Verifiering:',e,flush=True)
+                time.sleep(10)
+            else: raise RuntimeError('Publicerad HTML matchar inte; original behålls')
+            print('[OK] Publicerad HTML verifierad med SHA-256',flush=True)
+            phase='cleanup'
+            # Only selected, unchanged originals; leave duplicates and unrelated HTML intact.
+            for p,h in originals.items():
+                require(p.is_file() and not p.is_symlink() and digest(p)==h,'Original ändrat: '+str(p))
+            for p in originals: p.unlink()
+            print('[OK] Validerade HTML-original raderade; metadata och övriga filer kvar')
+        print('Slutförd:',work)
 except Exception as e:
     print('FEL:',e,file=sys.stderr)
     if work: print('Arbetskopior kvar:',work,file=sys.stderr)
-    print('Kontrollera felmeddelandet och kör om. Originalfiler har inte ändrats.',file=sys.stderr)
+    print('Avbrutet i steg:',phase,file=sys.stderr)
+    print('Kontrollera git status och arbetskopior innan omkörning. Ingen automatisk återställning.',file=sys.stderr)
     sys.exit(1)
 PY
