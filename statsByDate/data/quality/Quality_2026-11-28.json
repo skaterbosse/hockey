@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "date": "2026-11-28",
-  "generatedAt": "2026-11-29T00:21:08.080888+00:00",
+  "generatedAt": "2026-11-29T01:01:04.705298+00:00",
   "summary": {
-    "INCOMPLETE": 23,
-    "COMPLETE": 3
+    "INCOMPLETE": 22,
+    "COMPLETE": 4
   },
   "games": [
     {
@@ -48,14 +48,14 @@
       "league": "AHL",
       "gameDate": "2026-11-28",
       "gameStatus": "FINAL",
-      "qualityStatus": "INCOMPLETE",
+      "qualityStatus": "COMPLETE",
       "checks": {
         "final": "PASS",
-        "ahlSnapshot": "FAIL",
+        "ahlSnapshot": "PASS",
         "rawIdentity": "PASS",
-        "rawFinal": "FAIL",
-        "rawScore": "FAIL",
-        "score": "FAIL",
+        "rawFinal": "PASS",
+        "rawScore": "PASS",
+        "score": "PASS",
         "goalEvents": "PASS",
         "duplicateGoals": "PASS",
         "goalTimes": "PASS",
@@ -68,18 +68,9 @@
         "recap": "NA",
         "condensed": "NA"
       },
-      "reasons": [
-        "RAW_STATS_MISMATCH",
-        "RAW_NOT_FINAL",
-        "SCORE_MISMATCH"
-      ],
-      "requiredActions": [
-        "FETCH_MATCH_DATA",
-        "FETCH_SCHEDULE"
-      ],
-      "details": {
-        "ahlSnapshot": "raw game not final or wrong game ID"
-      }
+      "reasons": [],
+      "requiredActions": [],
+      "details": {}
     },
     {
       "gameId": "1029401",
@@ -121,19 +112,39 @@
       "gameId": "1029403",
       "league": "AHL",
       "gameDate": "2026-11-28",
-      "gameStatus": "LIVE",
+      "gameStatus": "FINAL",
       "qualityStatus": "INCOMPLETE",
       "checks": {
-        "final": "FAIL"
+        "final": "PASS",
+        "ahlSnapshot": "FAIL",
+        "rawIdentity": "PASS",
+        "rawFinal": "FAIL",
+        "rawScore": "FAIL",
+        "score": "FAIL",
+        "goalEvents": "PASS",
+        "duplicateGoals": "PASS",
+        "goalTimes": "PASS",
+        "goalIdentities": "PASS",
+        "playerStats": "PASS",
+        "individualScoring": "PASS",
+        "goalies": "PASS",
+        "shootout": "PASS",
+        "goalVideos": "NA",
+        "recap": "NA",
+        "condensed": "NA"
       },
       "reasons": [
-        "GAME_NOT_FINAL"
+        "RAW_STATS_MISMATCH",
+        "RAW_NOT_FINAL",
+        "SCORE_MISMATCH"
       ],
       "requiredActions": [
         "FETCH_MATCH_DATA",
         "FETCH_SCHEDULE"
       ],
-      "details": {}
+      "details": {
+        "ahlSnapshot": "raw game not final or wrong game ID"
+      }
     },
     {
       "gameId": "1029404",
@@ -443,7 +454,7 @@
       "gameId": "2026020423",
       "league": "NHL",
       "gameDate": "2026-11-28",
-      "gameStatus": "SCHEDULED",
+      "gameStatus": "LIVE",
       "qualityStatus": "INCOMPLETE",
       "checks": {
         "final": "FAIL"
