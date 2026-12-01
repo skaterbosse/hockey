@@ -1,93 +1,71 @@
 #!/usr/bin/env python3
-"""Extract Swedish player profile URLs from saved EliteProspects league HTML pages.
-
-Usage: python3 getEliteProspectsPlayers.py --dir data/ep
-Requires: beautifulsoup4 (pip install beautifulsoup4)
-"""
-import argparse
-import csv
-import re
-import unicodedata
+"""Maintain EP profiles by EP ID; match exports by name and position."""
+import argparse, csv, re, shutil
 from pathlib import Path
+from datetime import datetime
+from collections import defaultdict
 from bs4 import BeautifulSoup
-
+from importEpPlayerData import norm, split_ep_player, pos_class
 HEADERS=['NameKey','PlayerName','EPPlayerID','EPProfile','League','Position']
 PROFILE=re.compile(r'^/player/(\d+)/([a-z0-9-]+)(?:[/?#].*)?$',re.I)
-
-def key(value):
-    value=unicodedata.normalize('NFKD',value)
-    return re.sub('[^a-z0-9]','', ''.join(c for c in value if not unicodedata.combining(c)).lower())
-
-def clean_name(value):
-    return re.sub(r'\s*\([^)]*\)\s*$','',value).strip()
-
-def classify(path):
-    name=path.name.lower()
-    league='AHL' if 'league_ahl_' in name else 'NHL' if 'league_nhl_' in name else None
-    position='Goalie' if 'goalies' in name else 'Skater'
-    # Some older captures used nation=swe&tab=goalies in this order.
-    return league,position
-
-def read_html(path):
-    league,position=classify(path)
-    if not league:return []
-    soup=BeautifulSoup(path.read_text(encoding='utf-8',errors='replace'),'html.parser')
-    found=[]
-    for a in soup.select('a[href^="/player/"]'):
-        match=PROFILE.fullmatch(a.get('href',''))
-        if not match:continue
-        name=clean_name(a.get_text(' ',strip=True))
-        if not name or not re.search('[A-Za-zÅÄÖåäö]',name):continue
-        found.append(dict(NameKey=key(name),PlayerName=name,EPPlayerID=match[1],EPProfile=f'https://www.eliteprospects.com/player/{match[1]}/{match[2]}',League=league,Position=position))
-    return found
-
-def read_csv(path):
+def read(path):
     with path.open(encoding='utf-8-sig',newline='') as f:
-        sample=f.read(2048);f.seek(0)
-        delimiter=';' if sample.count(';')>sample.count(',') else ','
-        return list(csv.DictReader(f,delimiter=delimiter)),delimiter
+        r=csv.DictReader(f); return list(r),r.fieldnames
 
-def write_csv(path,rows,columns,delimiter=','):
-    with path.open('w',encoding='utf-8',newline='') as f:
-        writer=csv.DictWriter(f,fieldnames=columns,delimiter=delimiter,extrasaction='ignore')
-        writer.writeheader();writer.writerows(rows)
+def write(path,rows,fields):
+    tmp=path.with_suffix('.tmp')
+    with tmp.open('w',encoding='utf-8',newline='') as f:
+        w=csv.DictWriter(f,fieldnames=fields);w.writeheader();w.writerows(rows)
+    tmp.replace(path)
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--dir',default='data/ep',type=Path,help='Directory with saved EP HTML and nationality CSVs')
-    args=parser.parse_args();folder=args.dir
-    files=sorted(folder.glob('*.html'))
-    if not files:parser.error(f'No HTML files found in {folder}')
-    records={};conflicts=set()
-    for path in files:
-        found=read_html(path)
-        print(f'{path.name}: {len(found)} profile links')
-        for item in found:
-            namekey=item['NameKey']
-            if not namekey:continue
-            previous=records.get(namekey)
-            if previous and previous['EPPlayerID']!=item['EPPlayerID']:
-                conflicts.add(namekey);continue
-            if previous:
-                for col in ('League','Position'):
-                    if item[col] not in previous[col].split('|'):previous[col]+='|'+item[col]
-            else:records[namekey]=item
-    for namekey in conflicts:records.pop(namekey,None)
-    rows=sorted(records.values(),key=lambda r:r['NameKey'])
-    write_csv(folder/'EP_profiles.csv',rows,HEADERS)
-    print(f'EP_profiles.csv: {len(rows)} unique profiles; {len(conflicts)} ambiguous names excluded')
-    for path in sorted(folder.glob('*_swe_nationality.csv')):
-        data,delimiter=read_csv(path)
-        if not data:continue
-        columns=list(data[0]);columns=[c for c in columns if c!='EPProfileURL']+['EPProfileURL']
-        matched=0
-        for item in data:
-            player=clean_name(item.get('Player') or item.get('Name') or item.get('PlayerName') or '')
-            profile=records.get(key(player))
-            item['EPProfileURL']=profile['EPProfile'] if profile else ''
-            matched+=bool(profile)
-        write_csv(path,data,columns,delimiter)
-        print(f'{path.name}: {matched}/{len(data)} profile URLs')
-    if conflicts:print('Ambiguous names skipped:',', '.join(sorted(conflicts)))
-
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--dir',type=Path,default=Path('data/ep'));p.add_argument('--dry-run',action='store_true');a=p.parse_args()
+    root=a.dir; registry=root/'EP_profiles.csv'; old,fields=read(registry) if registry.exists() else ([],HEADERS)
+    records={r['EPPlayerID']:r for r in old}; previous=set(records)
+    if len(records)!=len(old): p.error('Duplicate existing EP ID')
+    exports=[]; current=set(); errors=[]
+    for league in ('NHL','AHL'):
+        for kind in ('players','goalies'):
+            path=root/f'{league}_{kind}_swe_nationality.csv'; rows,cols=read(path)
+            soup=BeautifulSoup((root/f'league_{league.lower()}_{kind}.html').read_text(encoding='utf-8'),'html.parser')
+            index=defaultdict(dict)
+            for link in soup.select('a[href^="/player/"]'):
+                m=PROFILE.fullmatch(link.get('href','')); name,pos=split_ep_player(link.get_text(' ',strip=True)); pos=pos_class(pos) or ('G' if kind=='goalies' else '')
+                if m and name: index[norm(name),pos][m[1]]=(name,m[2])
+            matched=0; teams=0; last=''
+            for row in rows:
+                row['EPProfileURL']=''
+                if not row['#'].strip() and row['Player'].strip()==row['Team'].strip():
+                    teams+=1; continue
+                name,pos=split_ep_player(row['Player']); pos=pos_class(pos) or ('G' if kind=='goalies' else '')
+                options=index[norm(name),pos]
+                if len(options)!=1:
+                    errors.append(f'{path.name}: {row["Player"]}: {list(options)}');continue
+                pid,(htmlname,slug)=next(iter(options.items())); current.add(pid)
+                url=f'https://www.eliteprospects.com/player/{pid}/{slug}'
+                if pid in records:
+                    r=records[pid]
+                    if norm(r['PlayerName'])!=norm(name) or (pos_class(r['Position']) and pos_class(r['Position'])!=pos):
+                        errors.append(f'Existing identity conflict {pid}: {name}');continue
+                    r['League']='|'.join(sorted(set(r['League'].split('|'))|{league}));r['Position']=pos
+                else:
+                    records[pid]=dict(NameKey=norm(name),PlayerName=htmlname,EPPlayerID=pid,EPProfile=url,League=league,Position=pos);print('NEW',name,pos,pid)
+                row['EPProfileURL']=records[pid]['EPProfile'];matched+=1
+            exports.append((path,rows,[c for c in cols if c!='EPProfileURL']+['EPProfileURL']))
+            print(f'{path.name}: {matched}/{len(rows)-teams} player rows; {teams} team rows')
+    groups=defaultdict(list)
+    for r in records.values(): groups[norm(r['PlayerName'])].append(r)
+    for k,group in groups.items():
+        if len(group)>1:
+            for r in group: r['NameKey']=f'{k}_{r["Position"].lower()}_{r["EPPlayerID"]}'
+    print(f'Previous: {len(previous)}; new: {len(set(records)-previous)}; total: {len(records)}; lost: {len(previous-set(records))}; retained absent: {len(previous-current)}')
+    for e in errors: print('UNMATCHED',e)
+    if errors: p.error('Unresolved identities; no files written')
+    if a.dry_run: print('DRY RUN: no files written');return
+    backup=root/'.ep_backups'/datetime.now().strftime('%Y%m%d-%H%M%S-%f');backup.mkdir(parents=True)
+    for path in [registry]+[x[0] for x in exports]:
+        if path.exists(): shutil.copy2(path,backup/path.name)
+    write(registry,sorted(records.values(),key=lambda r:r['NameKey']),fields)
+    for path,rows,cols in exports: write(path,rows,cols)
+    print('Backup:',backup)
 if __name__=='__main__':main()

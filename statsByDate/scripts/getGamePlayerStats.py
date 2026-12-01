@@ -154,7 +154,8 @@ def load_nationalities(paths, ep_overrides=None, swe_register=None):
                     pid=r.get(league+'PlayerID','')
                     if pid:
                         if ids.get((league,pid),('SWE',''))[0]!='SWE':
-                            print(f'WARNING Nationality conflict: {league} {pid} {name}; keeping SWE',file=sys.stderr)
+                            print(f'WARNING Nationality conflict: {league} {pid} {name}; keeping existing ID nationality',file=sys.stderr)
+                            continue
                         ids[(league,pid)]=('SWE','SWE_REGISTER_ID')
                         if full_name(name): canonical[(league,pid)]=name
     return ids,names,canonical
@@ -168,21 +169,15 @@ def canonical_name(league,pid,api_name,lookups):
 def nationality(league,pid,name,lookups):
     ids,names,_canonical=lookups
     direct=ids.get((league,str(pid)))
-    if direct and direct[0]=='SWE': return direct
-    if full_name(name):
-        key=nationality_name_key(name)
-        if any('SWE' in names.get((lg,key),set()) for lg in ('SWE_REGISTER','NHL','AHL')):
-            if direct and direct[0]!='SWE': print(f'WARNING Nationality conflict: {league} {pid} {name}; keeping SWE',file=sys.stderr)
-            return ('SWE','SWE_REGISTER_NAME' if 'SWE' in names.get(('SWE_REGISTER',key),set()) else 'SWE_CROSS_LEAGUE_NAME')
     if direct: return direct
     if not full_name(name): return ('','')
     key=nationality_name_key(name)
     found=names.get((league,key),set())
-    if len(found)==1: return (next(iter(found)),'NAME_FALLBACK')
+    if len(found)==1 and 'SWE' not in found: return (next(iter(found)),'NAME_FALLBACK')
     if found: return ('','')  # ambiguous local match
     other='AHL' if league=='NHL' else 'NHL'
     found=names.get((other,key),set())
-    if len(found)==1: return (next(iter(found)),f'NAME_FALLBACK_{other}')
+    if len(found)==1 and 'SWE' not in found: return (next(iter(found)),f'NAME_FALLBACK_{other}')
     return ('','')
 
 
@@ -628,6 +623,8 @@ def main():
         print('INFO No active games; existing CSV files unchanged')
         return 0
     lookups=load_nationalities({'NHL':args.nhl_players,'AHL':args.ahl_players},args.ep_overrides,args.swe_register or args.data_dir/'players'/'SWE_players.csv')
+    from swedish_registry import Registry
+    registry=Registry(args.swe_register or args.data_dir/'players'/'SWE_players.csv')
     players=[];goals=[];shootouts=[];errors=[];successful_games=set()
     for g in games:
         league=g['League'];gid=g['GameID']
@@ -753,6 +750,12 @@ def main():
                 base.mkdir(parents=True,exist_ok=True)
                 for name in ('boxscore.json','play-by-play.json','landing.json'):
                     if (work/name).is_file(): (work/name).replace(base/name)
+            for row in p:
+                direct=lookups[0].get((league,str(row['PlayerID'])), ('',''))[0]
+                identity=registry.observe(row,played=str(g.get("Status", "")).strip().upper() in completed_statuses,official=direct)
+                if identity:
+                    row['Nationality']='SWE'; row['NationalitySource']='SWE_REGISTER_ID'
+                    lookups[0][(league,str(row['PlayerID']))]=('SWE','SWE_REGISTER_ID')
             players.extend(p);goals.extend(sc);shootouts.extend(so)
             successful_games.add((league, gid))
             print(f'INFO {league} {gid}: {len(p)} players, {len(sc)} goals, {len(so)} shootout attempts ({state1}{", "+state2 if state2 else ""})')
@@ -793,6 +796,7 @@ def main():
     allplayers=merged_rows(playerfile,PLAYER_FIELDS,players)
     allgoals=merged_rows(goalfile,GOAL_FIELDS,goals)
     save_csv(out/playerfile,PLAYER_FIELDS,allplayers)
+    registry.save()
     save_csv(out/goalfile,GOAL_FIELDS,allgoals)
     shootfile=f'Shootout_{args.date}.csv'
     allshootouts=merged_rows(shootfile,SHOOTOUT_FIELDS,shootouts)

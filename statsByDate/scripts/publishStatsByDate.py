@@ -78,6 +78,9 @@ def main():
     target_days = ([today - timedelta(days=1), today] if args.mode == 'regular' else
                    [today + timedelta(days=i) for i in range(-1, args.days_forward + 1)])
     to_add = set()
+    registry = PROJECT / "players" / "SWE_players.csv"
+    if (root / registry).is_file():
+        to_add.add(registry.as_posix())
     for day in target_days:
         rel = PROJECT / 'games' / f'Games_{day.isoformat()}.csv'
         if not (root / rel).is_file():
