@@ -379,8 +379,13 @@ function teamLogo(lg,team,code=''){
 const AHL_TEAM_SUFFIXES=['Wolf Pack','Thunderbirds','Silver Knights','Barracuda','IceHogs','Checkers','Admirals','Senators','Bruins','Canucks','Reign','Penguins','Hammers','Phantoms','Moose','Marlies','Wild','Stars','Wranglers','Comets','Americans','Monsters','Condors','Firebirds','Griffins','Gulls','Crunch','Bears','Roadrunners','Eagles','Rockets','Islanders'];
 function displayTeamName(lg,full){
  if(lg!=='AHL')return full;
+ const shortNames={'Wilkes-Barre/Scranton':'Wilkes-Barre','Laval Rocket':'Laval','Coachella Valley':'Coachella','Lehigh Valley':'Lehigh','Chicago Wolves':'Chicago'};
+ if(Object.prototype.hasOwnProperty.call(shortNames,full))return shortNames[full];
  for(const suffix of AHL_TEAM_SUFFIXES){
-  if(full.endsWith(' '+suffix))return full.slice(0,-suffix.length-1);
+  if(full.endsWith(' '+suffix)){
+   const short=full.slice(0,-suffix.length-1);
+   return Object.prototype.hasOwnProperty.call(shortNames,short)?shortNames[short]:short;
+  }
  }
  return full;
 }
