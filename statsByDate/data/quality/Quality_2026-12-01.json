@@ -1,29 +1,47 @@
 {
   "schemaVersion": 1,
   "date": "2026-12-01",
-  "generatedAt": "2026-12-02T05:31:11.940335+00:00",
+  "generatedAt": "2026-12-02T05:41:12.810839+00:00",
   "summary": {
-    "INCOMPLETE": 5,
-    "COMPLETE": 8
+    "INCOMPLETE": 4,
+    "COMPLETE": 9
   },
   "games": [
     {
       "gameId": "1029419",
       "league": "AHL",
       "gameDate": "2026-12-01",
-      "gameStatus": "LIVE",
+      "gameStatus": "FINAL",
       "qualityStatus": "INCOMPLETE",
       "checks": {
-        "final": "FAIL"
+        "final": "PASS",
+        "ahlSnapshot": "FAIL",
+        "rawIdentity": "PASS",
+        "rawFinal": "FAIL",
+        "rawScore": "PASS",
+        "score": "PASS",
+        "goalEvents": "PASS",
+        "duplicateGoals": "PASS",
+        "goalTimes": "PASS",
+        "goalIdentities": "PASS",
+        "playerStats": "PASS",
+        "individualScoring": "PASS",
+        "goalies": "PASS",
+        "shootout": "PASS",
+        "goalVideos": "NA",
+        "recap": "NA",
+        "condensed": "NA"
       },
       "reasons": [
-        "GAME_NOT_FINAL"
+        "RAW_STATS_MISMATCH",
+        "RAW_NOT_FINAL"
       ],
       "requiredActions": [
-        "FETCH_MATCH_DATA",
-        "FETCH_SCHEDULE"
+        "FETCH_MATCH_DATA"
       ],
-      "details": {}
+      "details": {
+        "ahlSnapshot": "raw game not final or wrong game ID"
+      }
     },
     {
       "gameId": "1029420",
@@ -286,7 +304,7 @@
       "league": "NHL",
       "gameDate": "2026-12-01",
       "gameStatus": "FINAL",
-      "qualityStatus": "INCOMPLETE",
+      "qualityStatus": "COMPLETE",
       "checks": {
         "final": "PASS",
         "rawIdentity": "PASS",
@@ -301,28 +319,14 @@
         "individualScoring": "PASS",
         "goalies": "PASS",
         "shootout": "PASS",
-        "goalVideos": "FAIL",
-        "recap": "FAIL",
-        "condensed": "FAIL"
+        "goalVideos": "PASS",
+        "recap": "PASS",
+        "condensed": "PASS"
       },
-      "reasons": [
-        "MISSING_GOAL_VIDEOS",
-        "MISSING_RECAP",
-        "MISSING_CONDENSED"
-      ],
-      "requiredActions": [
-        "FETCH_CONDENSED",
-        "FETCH_GOAL_VIDEOS",
-        "FETCH_RECAP"
-      ],
+      "reasons": [],
+      "requiredActions": [],
       "details": {
-        "missingGoalVideos": [
-          {
-            "period": "3",
-            "time": "19:44",
-            "scorerId": "8474586"
-          }
-        ]
+        "missingGoalVideos": []
       }
     },
     {
