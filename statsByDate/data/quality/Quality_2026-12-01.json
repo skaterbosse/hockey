@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "date": "2026-12-01",
-  "generatedAt": "2026-12-02T05:51:08.096545+00:00",
+  "generatedAt": "2026-12-02T06:01:09.527549+00:00",
   "summary": {
     "INCOMPLETE": 3,
     "COMPLETE": 10
@@ -360,47 +360,57 @@
         "individualScoring": "PASS",
         "goalies": "PASS",
         "shootout": "PASS",
-        "goalVideos": "FAIL",
+        "goalVideos": "PASS",
         "recap": "FAIL",
         "condensed": "FAIL"
       },
       "reasons": [
-        "MISSING_GOAL_VIDEOS",
         "MISSING_RECAP",
         "MISSING_CONDENSED"
       ],
       "requiredActions": [
         "FETCH_CONDENSED",
-        "FETCH_GOAL_VIDEOS",
         "FETCH_RECAP"
       ],
       "details": {
-        "missingGoalVideos": [
-          {
-            "period": "4",
-            "time": "00:47",
-            "scorerId": "8478864"
-          }
-        ]
+        "missingGoalVideos": []
       }
     },
     {
       "gameId": "2026020444",
       "league": "NHL",
       "gameDate": "2026-12-01",
-      "gameStatus": "LIVE",
+      "gameStatus": "FINAL",
       "qualityStatus": "INCOMPLETE",
       "checks": {
-        "final": "FAIL"
+        "final": "PASS",
+        "rawIdentity": "PASS",
+        "rawFinal": "PASS",
+        "rawScore": "PASS",
+        "score": "PASS",
+        "goalEvents": "PASS",
+        "duplicateGoals": "PASS",
+        "goalTimes": "PASS",
+        "goalIdentities": "PASS",
+        "playerStats": "PASS",
+        "individualScoring": "PASS",
+        "goalies": "PASS",
+        "shootout": "PASS",
+        "goalVideos": "PASS",
+        "recap": "FAIL",
+        "condensed": "FAIL"
       },
       "reasons": [
-        "GAME_NOT_FINAL"
+        "MISSING_RECAP",
+        "MISSING_CONDENSED"
       ],
       "requiredActions": [
-        "FETCH_MATCH_DATA",
-        "FETCH_SCHEDULE"
+        "FETCH_CONDENSED",
+        "FETCH_RECAP"
       ],
-      "details": {}
+      "details": {
+        "missingGoalVideos": []
+      }
     }
   ]
 }
