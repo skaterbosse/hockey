@@ -139,7 +139,7 @@ jobs:
 
           cp StatsByDate.html _site/StatsByDate.html
 
-          for folder in games playerstats ep raw/games; do
+          for folder in games playerstats players ep raw/games; do
             if [ -d "statsByDate/data/$folder" ]; then
               mkdir -p "_site/statsByDate/data/$folder"
               cp -R "statsByDate/data/$folder/." \
