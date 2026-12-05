@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "date": "2026-12-05",
-  "generatedAt": "2026-12-05T23:01:06.881890+00:00",
+  "generatedAt": "2026-12-05T23:11:03.919775+00:00",
   "summary": {
     "INCOMPLETE": 22,
     "COMPLETE": 3
@@ -47,7 +47,7 @@
       "gameId": "1029442",
       "league": "AHL",
       "gameDate": "2026-12-05",
-      "gameStatus": "UNKNOWN",
+      "gameStatus": "LIVE",
       "qualityStatus": "INCOMPLETE",
       "checks": {
         "final": "FAIL"
@@ -209,7 +209,7 @@
       "gameId": "1029451",
       "league": "AHL",
       "gameDate": "2026-12-05",
-      "gameStatus": "UNKNOWN",
+      "gameStatus": "LIVE",
       "qualityStatus": "INCOMPLETE",
       "checks": {
         "final": "FAIL"
@@ -352,6 +352,40 @@
         "goalies": "PASS",
         "shootout": "PASS",
         "goalVideos": "PASS",
+        "recap": "PASS",
+        "condensed": "FAIL"
+      },
+      "reasons": [
+        "MISSING_CONDENSED"
+      ],
+      "requiredActions": [
+        "FETCH_CONDENSED"
+      ],
+      "details": {
+        "missingGoalVideos": []
+      }
+    },
+    {
+      "gameId": "2026020468",
+      "league": "NHL",
+      "gameDate": "2026-12-05",
+      "gameStatus": "FINAL",
+      "qualityStatus": "INCOMPLETE",
+      "checks": {
+        "final": "PASS",
+        "rawIdentity": "PASS",
+        "rawFinal": "PASS",
+        "rawScore": "PASS",
+        "score": "PASS",
+        "goalEvents": "PASS",
+        "duplicateGoals": "PASS",
+        "goalTimes": "PASS",
+        "goalIdentities": "PASS",
+        "playerStats": "PASS",
+        "individualScoring": "PASS",
+        "goalies": "PASS",
+        "shootout": "PASS",
+        "goalVideos": "PASS",
         "recap": "FAIL",
         "condensed": "FAIL"
       },
@@ -366,24 +400,6 @@
       "details": {
         "missingGoalVideos": []
       }
-    },
-    {
-      "gameId": "2026020468",
-      "league": "NHL",
-      "gameDate": "2026-12-05",
-      "gameStatus": "LIVE",
-      "qualityStatus": "INCOMPLETE",
-      "checks": {
-        "final": "FAIL"
-      },
-      "reasons": [
-        "GAME_NOT_FINAL"
-      ],
-      "requiredActions": [
-        "FETCH_MATCH_DATA",
-        "FETCH_SCHEDULE"
-      ],
-      "details": {}
     },
     {
       "gameId": "2026020469",
