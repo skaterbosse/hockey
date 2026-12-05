@@ -12,7 +12,7 @@ def pos(s):
     return ''
 def read(p,delimiter=';'):
     with p.open(encoding='utf-8-sig',newline='') as f:return list(csv.DictReader(f,delimiter=delimiter))
-FIELDS='Name Nationality BirthDate BirthYear NHLPlayerID AHLPlayerID EliteProspectsPlayerID Position LastTeam LastTeamCode LastLeague LastGameDate LastGameID LastTeamSource LastUpdated IdentitySource'.split()
+FIELDS='Name Nationality BirthDate BirthYear NHLPlayerID AHLPlayerID EliteProspectsPlayerID Position LastTeam LastTeamCode LastLeague LastGameDate LastGameID LastTeamSource LastUpdated IdentitySource NHLJerseyNumber AHLJerseyNumber NHLJerseyDate AHLJerseyDate'.split()
 TEAMS = {'NHL': {'Anaheim Ducks': 'ANA', 'Boston Bruins': 'BOS', 'Buffalo Sabres': 'BUF', 'Calgary Flames': 'CGY', 'Carolina Hurricanes': 'CAR', 'Chicago Blackhawks': 'CHI', 'Colorado Avalanche': 'COL', 'Columbus Blue Jackets': 'CBJ', 'Dallas Stars': 'DAL', 'Detroit Red Wings': 'DET', 'Edmonton Oilers': 'EDM', 'Florida Panthers': 'FLA', 'Los Angeles Kings': 'LAK', 'Minnesota Wild': 'MIN', 'Montréal Canadiens': 'MTL', 'Montreal Canadiens': 'MTL', 'Nashville Predators': 'NSH', 'New Jersey Devils': 'NJD', 'New York Islanders': 'NYI', 'New York Rangers': 'NYR', 'Ottawa Senators': 'OTT', 'Philadelphia Flyers': 'PHI', 'Pittsburgh Penguins': 'PIT', 'San Jose Sharks': 'SJS', 'Seattle Kraken': 'SEA', 'St. Louis Blues': 'STL', 'St Louis Blues': 'STL', 'Tampa Bay Lightning': 'TBL', 'Toronto Maple Leafs': 'TOR', 'Utah Mammoth': 'UTA', 'Utah Hockey Club': 'UTA', 'Vancouver Canucks': 'VAN', 'Vegas Golden Knights': 'VGK', 'Washington Capitals': 'WSH', 'Winnipeg Jets': 'WPG'}, 'AHL': {'Rockford IceHogs': 'RFD', 'Ontario Reign': 'ONT', 'Toronto Marlies': 'TOR', 'Calgary Wranglers': 'CGY', 'Colorado Eagles': 'COL', 'Cleveland Monsters': 'CLE', 'San Jose Barracuda': 'SJ', 'Henderson Silver Knights': 'HSK', 'Coachella Valley Firebirds': 'CV', 'Rochester Americans': 'ROC', 'Milwaukee Admirals': 'MIL', 'Bakersfield Condors': 'BAK', 'Springfield Thunderbirds': 'SPR', 'Lehigh Valley Phantoms': 'LV', 'Chicago Wolves': 'CHI', 'Laval Rocket': 'LAV', 'Grand Rapids Griffins': 'GR', 'Charlotte Checkers': 'CLT', 'Providence Bruins': 'PRO', 'Hershey Bears': 'HER', 'Manitoba Moose': 'MB', 'Abbotsford Canucks': 'ABB', 'Hartford Wolf Pack': 'HFD', 'Utica Comets': 'UTC', 'San Diego Gulls': 'SD', 'Texas Stars': 'TEX', 'Tucson Roadrunners': 'TUC', 'Wilkes-Barre/Scranton Penguins': 'WBS', 'Iowa Wild': 'IA', 'Belleville Senators': 'BEL', 'Syracuse Crunch': 'SYR'}}
 def canonical_team(league,team,code):
     if not team:return team,code
@@ -47,7 +47,12 @@ class Registry:
         for r in rows:
             if r is not target:
                 for k in self.fields:
+                    if k.endswith(('JerseyNumber','JerseyDate')):continue
                     if not target[k] and k not in ('LastTeam','LastTeamCode','LastLeague','LastGameDate','LastGameID','LastTeamSource'):target[k]=r[k]
+                for lg in ('NHL','AHL'):
+                    nf,df=lg+'JerseyNumber',lg+'JerseyDate'
+                    if r[nf] and (not target[nf] or r[df]>target[df]):
+                        target[nf],target[df]=r[nf],r[df]
                 self.rows.remove(r)
         self.change(target,**expected,BirthDate='2003-06-07',BirthYear='2003',Position='F',IdentitySource='MANUAL_VERIFIED')
     def normalize_teams(self):
@@ -109,6 +114,14 @@ class Registry:
         # AHL skater TOI is not supplied; game-summary skater rows are participation evidence.
         if not played or not (positive or (p['League']=='AHL' and pos(p.get('Position') or p.get('Role'))!='G' and str(p.get('Role','')).lower()=='skater')):return r
         day=p['Date'];team,code=canonical_team(p['League'],p.get('Team',''),p.get('TeamCode',''));gid=str(p['GameID'])
+        # Keep independent dated observations for each league, only from played games.
+        lg=p['League']; number=str(p.get('JerseyNumber') if p.get('JerseyNumber') is not None else '').strip()
+        nf,df=lg+'JerseyNumber',lg+'JerseyDate'
+        if re.fullmatch(r'[0-9]{1,2}',number) and re.fullmatch(r'\d{4}-\d{2}-\d{2}',day):
+            if day>r[df] or (day==r[df] and not r[nf]):
+                self.change(r,**{nf:number,df:day})
+            elif day==r[df] and r[nf]!=number:
+                print('JERSEY SAME DAY REVIEW',r['Name'],lg,day,r[nf],number)
         if team and (r['LastTeamSource']!='GAME' or day>r['LastGameDate']):self.change(r,LastTeam=team,LastTeamCode=code,LastLeague=p['League'],LastGameDate=day,LastGameID=gid,LastTeamSource='GAME')
         elif day==r['LastGameDate'] and (r['LastLeague'],r['LastGameID'])!=(p['League'],gid):print('SAME DAY REVIEW',r['Name'],day)
         return r
@@ -127,5 +140,7 @@ def main():
         for row in read(f):r.observe(row,played=(row['League'],row['GameID']) in completed,official=row.get('Nationality','') if 'NAME' not in row.get('NationalitySource','') else '')
         if not schedule.exists():print('No schedule: club verification skipped for',f.name)
     print('Players:',len(r.rows),'GAME:',sum(x['LastTeamSource']=='GAME' for x in r.rows),'EP:',sum(x['LastTeamSource'].startswith('EP') for x in r.rows))
+    for lg in ('NHL','AHL'):
+        print(lg,'jersey numbers:',sum(bool(x[lg+'JerseyNumber']) for x in r.rows),'missing in current league:',sum(x['LastLeague']==lg and not x[lg+'JerseyNumber'] for x in r.rows))
     if not a.dry_run:r.save()
 if __name__=='__main__':main()
