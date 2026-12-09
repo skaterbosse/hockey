@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "date": "2026-12-08",
-  "generatedAt": "2026-12-09T06:31:10.728812+00:00",
+  "generatedAt": "2026-12-09T07:01:10.463688+00:00",
   "summary": {
-    "COMPLETE": 10,
-    "INCOMPLETE": 3
+    "COMPLETE": 12,
+    "INCOMPLETE": 1
   },
   "games": [
     {
@@ -41,12 +41,12 @@
       "league": "AHL",
       "gameDate": "2026-12-08",
       "gameStatus": "FINAL",
-      "qualityStatus": "INCOMPLETE",
+      "qualityStatus": "COMPLETE",
       "checks": {
         "final": "PASS",
-        "ahlSnapshot": "FAIL",
+        "ahlSnapshot": "PASS",
         "rawIdentity": "PASS",
-        "rawFinal": "FAIL",
+        "rawFinal": "PASS",
         "rawScore": "PASS",
         "score": "PASS",
         "goalEvents": "PASS",
@@ -61,16 +61,9 @@
         "recap": "NA",
         "condensed": "NA"
       },
-      "reasons": [
-        "RAW_STATS_MISMATCH",
-        "RAW_NOT_FINAL"
-      ],
-      "requiredActions": [
-        "FETCH_MATCH_DATA"
-      ],
-      "details": {
-        "ahlSnapshot": "raw game not final or wrong game ID"
-      }
+      "reasons": [],
+      "requiredActions": [],
+      "details": {}
     },
     {
       "gameId": "1029463",
@@ -380,7 +373,7 @@
       "league": "NHL",
       "gameDate": "2026-12-08",
       "gameStatus": "FINAL",
-      "qualityStatus": "INCOMPLETE",
+      "qualityStatus": "COMPLETE",
       "checks": {
         "final": "PASS",
         "rawIdentity": "PASS",
@@ -395,26 +388,14 @@
         "individualScoring": "PASS",
         "goalies": "PASS",
         "shootout": "PASS",
-        "goalVideos": "FAIL",
+        "goalVideos": "PASS",
         "recap": "PASS",
-        "condensed": "FAIL"
+        "condensed": "PASS"
       },
-      "reasons": [
-        "MISSING_GOAL_VIDEOS",
-        "MISSING_CONDENSED"
-      ],
-      "requiredActions": [
-        "FETCH_CONDENSED",
-        "FETCH_GOAL_VIDEOS"
-      ],
+      "reasons": [],
+      "requiredActions": [],
       "details": {
-        "missingGoalVideos": [
-          {
-            "period": "4",
-            "time": "03:53",
-            "scorerId": "8484227"
-          }
-        ]
+        "missingGoalVideos": []
       }
     }
   ]
