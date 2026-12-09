@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "date": "2026-12-08",
-  "generatedAt": "2026-12-09T03:51:12.706723+00:00",
+  "generatedAt": "2026-12-09T04:01:25.295207+00:00",
   "summary": {
-    "COMPLETE": 6,
-    "INCOMPLETE": 7
+    "COMPLETE": 8,
+    "INCOMPLETE": 5
   },
   "games": [
     {
@@ -59,12 +59,12 @@
       "league": "AHL",
       "gameDate": "2026-12-08",
       "gameStatus": "FINAL",
-      "qualityStatus": "INCOMPLETE",
+      "qualityStatus": "COMPLETE",
       "checks": {
         "final": "PASS",
-        "ahlSnapshot": "FAIL",
+        "ahlSnapshot": "PASS",
         "rawIdentity": "PASS",
-        "rawFinal": "FAIL",
+        "rawFinal": "PASS",
         "rawScore": "PASS",
         "score": "PASS",
         "goalEvents": "PASS",
@@ -79,16 +79,9 @@
         "recap": "NA",
         "condensed": "NA"
       },
-      "reasons": [
-        "RAW_STATS_MISMATCH",
-        "RAW_NOT_FINAL"
-      ],
-      "requiredActions": [
-        "FETCH_MATCH_DATA"
-      ],
-      "details": {
-        "ahlSnapshot": "raw game not final or wrong game ID"
-      }
+      "reasons": [],
+      "requiredActions": [],
+      "details": {}
     },
     {
       "gameId": "2026020486",
@@ -265,16 +258,14 @@
         "goalies": "PASS",
         "shootout": "PASS",
         "goalVideos": "PASS",
-        "recap": "FAIL",
+        "recap": "PASS",
         "condensed": "FAIL"
       },
       "reasons": [
-        "MISSING_RECAP",
         "MISSING_CONDENSED"
       ],
       "requiredActions": [
-        "FETCH_CONDENSED",
-        "FETCH_RECAP"
+        "FETCH_CONDENSED"
       ],
       "details": {
         "missingGoalVideos": []
@@ -315,7 +306,7 @@
       "league": "NHL",
       "gameDate": "2026-12-08",
       "gameStatus": "FINAL",
-      "qualityStatus": "INCOMPLETE",
+      "qualityStatus": "COMPLETE",
       "checks": {
         "final": "PASS",
         "rawIdentity": "PASS",
@@ -331,17 +322,11 @@
         "goalies": "PASS",
         "shootout": "PASS",
         "goalVideos": "PASS",
-        "recap": "FAIL",
-        "condensed": "FAIL"
+        "recap": "PASS",
+        "condensed": "PASS"
       },
-      "reasons": [
-        "MISSING_RECAP",
-        "MISSING_CONDENSED"
-      ],
-      "requiredActions": [
-        "FETCH_CONDENSED",
-        "FETCH_RECAP"
-      ],
+      "reasons": [],
+      "requiredActions": [],
       "details": {
         "missingGoalVideos": []
       }
@@ -368,14 +353,12 @@
         "shootout": "PASS",
         "goalVideos": "PASS",
         "recap": "FAIL",
-        "condensed": "FAIL"
+        "condensed": "PASS"
       },
       "reasons": [
-        "MISSING_RECAP",
-        "MISSING_CONDENSED"
+        "MISSING_RECAP"
       ],
       "requiredActions": [
-        "FETCH_CONDENSED",
         "FETCH_RECAP"
       ],
       "details": {
