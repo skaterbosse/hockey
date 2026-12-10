@@ -23,8 +23,50 @@ DATE_FILE = re.compile(r'^(?:Games|PlayerStats|Goals|Shootout)_(\d{4}-\d{2}-\d{2
 def git(root, *args, capture=True):
     p = subprocess.run(['git', *args], cwd=root, text=True, capture_output=capture)
     if p.returncode:
-        raise RuntimeError(f'git {" ".join(args)} failed: {p.stderr.strip()}')
+        detail = (p.stderr or "").strip()
+        raise RuntimeError(f'git {" ".join(args)} failed (exit code {p.returncode}): {detail}')
     return p.stdout.strip() if capture else ''
+
+
+def push_with_retry(root, base):
+    """Only replay a single publication commit over explicitly safe changes."""
+    for attempt in range(1, 4):
+        result = subprocess.run(['git', 'push', '--porcelain', 'origin', 'HEAD:refs/heads/main'],
+                                cwd=root, text=True, capture_output=True)
+        print(result.stdout, end='')
+        print(result.stderr, end='', file=sys.stderr)
+        if result.returncode == 0:
+            return
+        rejected = any(line.startswith('!\t') and '[rejected]' in line
+                       and ('(fetch first)' in line or '(non-fast-forward)' in line)
+                       for line in result.stdout.splitlines())
+        if not rejected or attempt == 3:
+            raise RuntimeError(f'git push failed (exit code {result.returncode}, attempt {attempt})')
+        # Explicit fetch works even with the workflow's depth-one checkout.
+        git(root, 'fetch', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main')
+        remote = git(root, 'rev-parse', 'refs/remotes/origin/main')
+        # A shallow boundary can hide ancestry. Fail closed unless proven.
+        if subprocess.run(['git', 'merge-base', '--is-ancestor', base, remote], cwd=root).returncode:
+            if git(root, 'rev-parse', '--is-shallow-repository') == 'true':
+                git(root, 'fetch', '--unshallow', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main')
+                remote = git(root, 'rev-parse', 'refs/remotes/origin/main')
+            git(root, 'merge-base', '--is-ancestor', base, remote)
+        # Inspect every incoming commit, including changes later reverted.
+        changed = git(root, 'log', '--format=', '--name-only', '--no-renames', '-m', f'{base}..{remote}').splitlines()
+        # Deliberately conservative allowlist: root HTML and documentation only.
+        unsafe = sorted({name for name in changed if name and not (
+            '/' not in name and (name.endswith('.html') or name.lower().startswith('readme') and name.lower().endswith(('.md', '.txt'))))})
+        if unsafe:
+            raise RuntimeError('Concurrent protected or unclassified changes; publication aborted: ' + ', '.join(unsafe))
+        if git(root, 'rev-parse', 'HEAD^') != base:
+            raise RuntimeError('Expected exactly one local publication commit')
+        try:
+            git(root, 'rebase', '--onto', remote, base)
+        except RuntimeError:
+            git(root, 'rebase', '--abort')
+            raise
+        base = remote
+        print(f'Publication rebased onto {remote}; retrying push.')
 
 
 def game_ids(path):
@@ -68,8 +110,8 @@ def main():
             p.error('--repo-dir must be the Git repository root')
         if git(root, 'diff', '--cached', '--name-only'):
             p.error('Git staging area is not empty. Commit/unstage other changes before publishing.')
-        if args.push and git(root, 'symbolic-ref', '--quiet', '--short', 'HEAD') == '':
-            p.error('Cannot push from a detached HEAD')
+        if args.push and git(root, 'symbolic-ref', '--quiet', '--short', 'HEAD') != 'main':
+            p.error('Publication requires branch main')
     except RuntimeError as exc:
         p.error(str(exc))
     data_root = root / PROJECT
@@ -184,9 +226,10 @@ def main():
             return 0
         print(f'Staged {len(staged.splitlines())} changed files.')
         if args.commit:
+            base = git(root, 'rev-parse', 'HEAD')
             git(root, 'commit', '-m', f'StatsByDate {args.mode} {today.isoformat()}', capture=False)
             if args.push:
-                git(root, 'push', capture=False)
+                push_with_retry(root, base)
         else:
             print('Review with: git diff --cached --name-status')
     except RuntimeError as exc:
