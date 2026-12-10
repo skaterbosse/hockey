@@ -338,6 +338,10 @@ main>header,.toolbar,.status{flex:0 0 auto}
 main:has(#mapFilters:not([hidden]))>header{margin-bottom:0}
 main:has(#mapFilters:not([hidden]))>header>.tabs{margin-bottom:0}
 /* Swedish calendar date separators, match list only. */
+/* Explicit columns prevent a full-width date row from defining fixed table layout. */
+.games-table col.game-time-col{width:56px}
+.games-table col.game-decision-col{width:42px}
+@media(max-width:650px){.games-table col.game-time-col{width:36px}.games-table col.game-decision-col{width:22px}}
 .date-flags{white-space:nowrap;margin-right:.35em}
 .date-flag{display:inline-block;transform:scale(1.5);transform-origin:center center;line-height:inherit;vertical-align:baseline;margin-inline:.25em}
 .games-table .swedish-date-row td{width:auto;padding:3px 6px;height:24px;line-height:18px;text-align:center;background:#28351e;color:#d6f379;font-size:.78rem;font-weight:600;border-bottom:1px solid #769746}
@@ -776,7 +780,7 @@ function renderGames(){
  const scoreWidth=mobile?53:78;
  const fixedWidth=mobile?36+22+12:56+42+18;
  const minTableWidth=Math.ceil(fixedWidth+homeWidth+scoreWidth+awayWidth);
- let html='<div class="tablewrap games-wrap"><table class="table games-table" style="--home-col:'+homeWidth+'px;--away-col:'+awayWidth+'px;min-width:'+minTableWidth+'px"><tbody>';
+ let html='<div class="tablewrap games-wrap"><table class="table games-table" style="--home-col:'+homeWidth+'px;--away-col:'+awayWidth+'px;min-width:'+minTableWidth+'px"><colgroup><col class="game-time-col"><col class="game-decision-col"><col></colgroup><tbody>';
  let previousSwedishDate=null;
  rows.forEach((r,i)=>{
   const swedishDate=swedishMatchDate(r);
