@@ -337,7 +337,10 @@ main>header,.toolbar,.status{flex:0 0 auto}
 /* v64: remove inherited menu spacing only in map view. */
 main:has(#mapFilters:not([hidden]))>header{margin-bottom:0}
 main:has(#mapFilters:not([hidden]))>header>.tabs{margin-bottom:0}
-</style></head><body><div class="localsport-brand"><a href="index.html" aria-label="LocalSport startsida"><img src="icons/local_sport_full_logo_night_mode_vad_hande_inatt.svg" alt="LocalSport – Vad hände inatt?"></a></div><main><header><div class="datebar"><button id="prev" aria-label="Föregående dag">‹</button><div class="datebox"><strong id="relative">Idag</strong><small id="dateLabel"></small></div><button id="next" aria-label="Nästa dag">›</button></div><nav class="tabs" aria-label="Välj liga"><button data-league="NHL" class="active">NHL</button><button data-league="AHL">AHL</button><div class="overview-nav"><button id="overviewOpen" type="button">Översikt</button><div id="overviewTabs" hidden><button data-overview="swedes" type="button">Svenskar</button><button data-overview="farm" type="button">Farmarlag</button><button data-overview="map" type="button">Karta</button></div></div></nav></header>
+/* Swedish calendar date separators, match list only. */
+.date-flags{white-space:nowrap;margin-right:.35em}
+.games-table .swedish-date-row td{width:auto;padding:3px 6px;height:24px;line-height:18px;text-align:center;background:#28351e;color:#d6f379;font-size:.78rem;font-weight:600;border-bottom:1px solid #769746}
+</style></head><body><div class="localsport-brand"><a href="index.html" aria-label="LocalSport startsida"><img src="icons/local_sport_full_logo_night_mode_vad_hande_inatt.svg" alt="LocalSport – Vad hände inatt?"></a></div><main><header><div class="datebar"><button id="prev" aria-label="Föregående dag">‹</button><div class="datebox"><strong id="relative">Idag</strong><small><span class="date-flags" role="img" aria-label="Nordamerikanskt matchdatum" title="Nordamerikanskt matchdatum">🇺🇸 🇨🇦</span><span id="dateLabel"></span></small></div><button id="next" aria-label="Nästa dag">›</button></div><nav class="tabs" aria-label="Välj liga"><button data-league="NHL" class="active">NHL</button><button data-league="AHL">AHL</button><div class="overview-nav"><button id="overviewOpen" type="button">Översikt</button><div id="overviewTabs" hidden><button data-overview="swedes" type="button">Svenskar</button><button data-overview="farm" type="button">Farmarlag</button><button data-overview="map" type="button">Karta</button></div></div></nav></header>
 <div class="toolbar"><div id="matchFilters"><label><input type="checkbox" id="swe" checked> SWE</label></div><div id="overviewFilters" hidden><label><input type="checkbox" id="overviewNhl" checked> NHL</label><label><input type="checkbox" id="overviewAhl"> AHL</label><label id="overviewSortLabel"><input type="checkbox" id="overviewSort"> Namnsortering</label></div><div id="mapFilters" hidden><label><input type="checkbox" id="mapNhl" checked> NHL</label><label><input type="checkbox" id="mapAhl"> AHL</label><label><input type="checkbox" id="mapDiv"> Divisioner</label><div id="mapDivisionList" hidden></div></div><button class="today" id="today">Till idag</button></div><div class="status" id="status" aria-live="polite"></div><section id="content"></section>
 
 </main><div id="epOverlay" class="ep-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="epTitle">
@@ -745,6 +748,15 @@ function nhlGoalStrength(goal,isHome){
 function rawGoalDetails(g,obj){if(!obj?.plays)return goalDetailsCsv(g);const box=rawCache.get(rawPath(g,'boxscore'));const roster=new Map([...(box?.rosterSpots||[]),...(obj.rosterSpots||[])].map(p=>[String(p.playerId),p]));const homeId=String(obj.homeTeam?.id||''),homeCode=obj.homeTeam?.abbrev||get(g,'HomeCode'),awayCode=obj.awayTeam?.abbrev||get(g,'AwayCode');const goals=obj.plays.filter(x=>x.typeDescKey==='goal'&&x.details&&x.periodDescriptor?.periodType!=='SO').sort((a,b)=>(a.periodDescriptor?.number||0)-(b.periodDescriptor?.number||0)||num(a.sortOrder)-num(b.sortOrder));if(!goals.length)return goalDetailsCsv(g);let html='',last='';for(const goal of goals){const d=goal.details,period=goal.periodDescriptor||{},title=period.periodType==='OT'?'OT':period.periodType==='SO'?'SO':`Period ${period.number}`;if(title!==last){html+=`<div class="periodheading">${escapeHtml(title)}</div>`;last=title}const abbr=String(d.eventOwnerTeamId)===homeId?homeCode:awayCode,scorer=playerLabel(d.scoringPlayerId,roster),season=d.scoringPlayerTotal!=null?` (${d.scoringPlayerTotal})`:'',assists=[1,2].map(n=>d[`assist${n}PlayerId`]?`${playerLabel(d[`assist${n}PlayerId`],roster)}${d[`assist${n}PlayerTotal`]!=null?` (${d[`assist${n}PlayerTotal`]})`:''}`:'').filter(Boolean);const strength=nhlGoalStrength(goal,String(d.eventOwnerTeamId)===homeId);const strengthLabel=strength?' ['+strength+']':'';const score=d.homeScore!=null&&d.awayScore!=null?`${d.homeScore}–${d.awayScore}`:'';const clip=goalGame(g).find(r=>String(get(r,'Period'))===String(period.number)&&get(r,'Time')===goal.timeInPeriod&&String(get(r,'ScorerID'))===String(d.scoringPlayerId));html+=goalRow(abbr,goal.timeInPeriod,score,[`${scorer}${season}${strengthLabel}`,...assists].join('\u001f'),clip?get(clip,'VideoURL'):'')}return html}
 function matchTimestamp(g){const t=gameTime(g);const iso=Date.parse(t);if(Number.isFinite(iso))return iso;const time=t.match(/(\d{1,2}):(\d{2})/);return time?Number(time[1])*60+Number(time[2]):Number.MAX_SAFE_INTEGER}
 function timeSweden(g){const t=gameTime(g);const parsed=Date.parse(t);if(Number.isFinite(parsed))return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Stockholm',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(parsed));return t.match(/\b\d{1,2}:\d{2}\b/)?.[0]||'–'}
+const swedishDateFormatter=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Stockholm',year:'numeric',month:'2-digit',day:'2-digit'});
+function swedishMatchDate(g){
+ const t=gameTime(g);
+ if(!/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(t))return '';
+ const ms=Date.parse(t);if(!Number.isFinite(ms))return '';
+ const parts=Object.fromEntries(swedishDateFormatter.formatToParts(new Date(ms)).map(p=>[p.type,p.value]));
+ return `${parts.year}-${parts.month}-${parts.day}`;
+}
+function swedishDateHeading(key){const d=parseDate(key);return d?`${days[d.getDay()]} ${d.getDate()} ${months[d.getMonth()]} · Svensk tid`:'Svenskt datum saknas';}
 function renderGames(){
  let rows=data.games.filter(r=>leagueOf(r)===league);
  rows.sort((a,b)=>matchTimestamp(a)-matchTimestamp(b));
@@ -764,7 +776,13 @@ function renderGames(){
  const fixedWidth=mobile?36+22+12:56+42+18;
  const minTableWidth=Math.ceil(fixedWidth+homeWidth+scoreWidth+awayWidth);
  let html='<div class="tablewrap games-wrap"><table class="table games-table" style="--home-col:'+homeWidth+'px;--away-col:'+awayWidth+'px;min-width:'+minTableWidth+'px"><tbody>';
+ let previousSwedishDate=null;
  rows.forEach((r,i)=>{
+  const swedishDate=swedishMatchDate(r);
+  if(swedishDate!==previousSwedishDate){
+   html+=`<tr class="swedish-date-row"><td colspan="3">🇸🇪 ${escapeHtml(swedishDateHeading(swedishDate))}</td></tr>`;
+   previousSwedishDate=swedishDate;
+  }
   const key=gameId(r)||'row'+i,isOpen=opened.has(key),cached=leagueOf(r)==='NHL'?rawCache.get(rawPath(r,'play-by-play')):null;
   const decision=matchIndicator(r);
   html+=`<tr class="matchrow" data-match="${escapeHtml(key)}" tabindex="0" role="button" aria-expanded="${isOpen}"><td class="stat">${escapeHtml(timeSweden(r))}</td><td class="decision">${escapeHtml(decision)}</td><td class="name">${compactMatchHtml(r)}</td></tr>`;
