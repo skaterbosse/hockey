@@ -36,7 +36,7 @@
       "sequenceNumber": 397
     }
   ],
-  "gameState": "CRIT",
+  "gameState": "FINAL",
   "gameScheduleState": "OK",
   "periodDescriptor": {
     "number": 5,
@@ -49,11 +49,10 @@
       "default": "Penguins"
     },
     "abbrev": "PIT",
-    "score": 1,
+    "score": 2,
     "sog": 22,
     "logo": "https://assets.nhle.com/logos/nhl/svg/PIT_light.svg",
     "darkLogo": "https://assets.nhle.com/logos/nhl/svg/PIT_dark.svg",
-    "radioLink": "https://d2igy0yla8zi0u.cloudfront.net/pit/20262027/pit-radio.m3u8",
     "placeName": {
       "default": "Pittsburgh"
     },
@@ -72,7 +71,6 @@
     "sog": 23,
     "logo": "https://assets.nhle.com/logos/nhl/svg/TBL_light.svg",
     "darkLogo": "https://assets.nhle.com/logos/nhl/svg/TBL_dark.svg",
-    "radioLink": "https://d2igy0yla8zi0u.cloudfront.net/tbl/20262027/tbl-radio.m3u8",
     "placeName": {
       "default": "Tampa Bay"
     },
@@ -84,13 +82,16 @@
   "shootoutInUse": true,
   "otInUse": true,
   "clock": {
-    "timeRemaining": "05:00",
-    "secondsRemaining": 300,
+    "timeRemaining": "00:00",
+    "secondsRemaining": 0,
     "running": false,
     "inIntermission": false
   },
-  "displayPeriod": 5,
+  "displayPeriod": 1,
   "maxPeriods": 5,
+  "gameOutcome": {
+    "lastPeriodType": "SO"
+  },
   "plays": [
     {
       "eventId": 52,
@@ -6787,7 +6788,7 @@
       "homeTeamDefendingSide": "right",
       "typeCode": 516,
       "typeDescKey": "stoppage",
-      "sortOrder": 814,
+      "sortOrder": 812,
       "details": {
         "reason": "goalie-stopped-after-sog"
       }
@@ -6805,7 +6806,7 @@
       "homeTeamDefendingSide": "right",
       "typeCode": 502,
       "typeDescKey": "faceoff",
-      "sortOrder": 816,
+      "sortOrder": 814,
       "details": {
         "eventOwnerTeamId": 5,
         "losingPlayerId": 8476878,
@@ -6828,7 +6829,7 @@
       "homeTeamDefendingSide": "right",
       "typeCode": 507,
       "typeDescKey": "missed-shot",
-      "sortOrder": 820,
+      "sortOrder": 818,
       "details": {
         "xCoord": -69,
         "yCoord": -5,
@@ -6853,7 +6854,7 @@
       "homeTeamDefendingSide": "right",
       "typeCode": 506,
       "typeDescKey": "shot-on-goal",
-      "sortOrder": 823,
+      "sortOrder": 821,
       "details": {
         "xCoord": 53,
         "yCoord": 23,
@@ -6864,6 +6865,29 @@
         "eventOwnerTeamId": 5,
         "awaySOG": 21,
         "homeSOG": 22
+      }
+    },
+    {
+      "eventId": 1147,
+      "periodDescriptor": {
+        "number": 4,
+        "periodType": "OT",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "04:12",
+      "timeRemaining": "00:48",
+      "situationCode": "1441",
+      "homeTeamDefendingSide": "right",
+      "typeCode": 503,
+      "typeDescKey": "hit",
+      "sortOrder": 825,
+      "details": {
+        "xCoord": -87,
+        "yCoord": -37,
+        "zoneCode": "O",
+        "eventOwnerTeamId": 14,
+        "hittingPlayerId": 8480426,
+        "hitteePlayerId": 8482148
       }
     },
     {
@@ -6879,7 +6903,7 @@
       "homeTeamDefendingSide": "right",
       "typeCode": 516,
       "typeDescKey": "stoppage",
-      "sortOrder": 831,
+      "sortOrder": 830,
       "details": {
         "reason": "offside"
       }
@@ -6893,11 +6917,11 @@
       },
       "timeInPeriod": "04:40",
       "timeRemaining": "00:20",
-      "situationCode": "1441",
+      "situationCode": "1331",
       "homeTeamDefendingSide": "right",
       "typeCode": 502,
       "typeDescKey": "faceoff",
-      "sortOrder": 834,
+      "sortOrder": 833,
       "details": {
         "eventOwnerTeamId": 5,
         "losingPlayerId": 8476878,
@@ -6916,11 +6940,11 @@
       },
       "timeInPeriod": "04:48",
       "timeRemaining": "00:12",
-      "situationCode": "1441",
+      "situationCode": "1331",
       "homeTeamDefendingSide": "right",
       "typeCode": 504,
       "typeDescKey": "giveaway",
-      "sortOrder": 835,
+      "sortOrder": 834,
       "details": {
         "xCoord": 92,
         "yCoord": 5,
@@ -6938,11 +6962,11 @@
       },
       "timeInPeriod": "05:00",
       "timeRemaining": "00:00",
-      "situationCode": "1441",
+      "situationCode": "1331",
       "homeTeamDefendingSide": "right",
       "typeCode": 521,
       "typeDescKey": "period-end",
-      "sortOrder": 836
+      "sortOrder": 835
     },
     {
       "eventId": 531,
@@ -6957,7 +6981,184 @@
       "homeTeamDefendingSide": "left",
       "typeCode": 520,
       "typeDescKey": "period-start",
-      "sortOrder": 841
+      "sortOrder": 840
+    },
+    {
+      "eventId": 1203,
+      "periodDescriptor": {
+        "number": 5,
+        "periodType": "SO",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "00:00",
+      "timeRemaining": "00:00",
+      "situationCode": "1010",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 506,
+      "typeDescKey": "shot-on-goal",
+      "sortOrder": 843,
+      "details": {
+        "xCoord": 74,
+        "yCoord": -4,
+        "zoneCode": "O",
+        "shotType": "wrist",
+        "shootingPlayerId": 8475167,
+        "goalieInNetId": 8483703,
+        "eventOwnerTeamId": 14,
+        "awaySOG": 21,
+        "homeSOG": 23
+      }
+    },
+    {
+      "eventId": 1204,
+      "periodDescriptor": {
+        "number": 5,
+        "periodType": "SO",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "00:00",
+      "timeRemaining": "00:00",
+      "situationCode": "0101",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 507,
+      "typeDescKey": "missed-shot",
+      "sortOrder": 844,
+      "details": {
+        "xCoord": -78,
+        "yCoord": -1,
+        "zoneCode": "O",
+        "reason": "wide-right",
+        "shotType": "wrist",
+        "shootingPlayerId": 8485414,
+        "goalieInNetId": 8476883,
+        "eventOwnerTeamId": 5
+      }
+    },
+    {
+      "eventId": 1205,
+      "periodDescriptor": {
+        "number": 5,
+        "periodType": "SO",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "00:00",
+      "timeRemaining": "00:00",
+      "situationCode": "1010",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 506,
+      "typeDescKey": "shot-on-goal",
+      "sortOrder": 845,
+      "details": {
+        "xCoord": 69,
+        "yCoord": -1,
+        "zoneCode": "O",
+        "shotType": "wrist",
+        "shootingPlayerId": 8477404,
+        "goalieInNetId": 8483703,
+        "eventOwnerTeamId": 14,
+        "awaySOG": 21,
+        "homeSOG": 24
+      }
+    },
+    {
+      "eventId": 1206,
+      "periodDescriptor": {
+        "number": 5,
+        "periodType": "SO",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "00:00",
+      "timeRemaining": "00:00",
+      "situationCode": "0101",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 505,
+      "typeDescKey": "goal",
+      "sortOrder": 846,
+      "details": {
+        "xCoord": -72,
+        "yCoord": 1,
+        "zoneCode": "O",
+        "shotType": "wrist",
+        "scoringPlayerId": 8471675,
+        "eventOwnerTeamId": 5,
+        "goalieInNetId": 8476883,
+        "awayScore": 1,
+        "homeScore": 1,
+        "highlightClipSharingUrl": "https://nhl.com/video/crosby-scores-shootout-winner-against-lightning-6409632297112",
+        "highlightClip": 6409632297112,
+        "discreteClip": 6409633729112,
+        "discreteClipFr": 6409632663112
+      }
+    },
+    {
+      "eventId": 1207,
+      "periodDescriptor": {
+        "number": 5,
+        "periodType": "SO",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "00:00",
+      "timeRemaining": "00:00",
+      "situationCode": "1010",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 507,
+      "typeDescKey": "missed-shot",
+      "sortOrder": 847,
+      "details": {
+        "xCoord": 70,
+        "yCoord": 3,
+        "zoneCode": "O",
+        "reason": "high-and-wide-left",
+        "shotType": "wrist",
+        "shootingPlayerId": 8478010,
+        "goalieInNetId": 8483703,
+        "eventOwnerTeamId": 14
+      }
+    },
+    {
+      "eventId": 1208,
+      "periodDescriptor": {
+        "number": 5,
+        "periodType": "SO",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "00:00",
+      "timeRemaining": "00:00",
+      "situationCode": "1010",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 523,
+      "typeDescKey": "shootout-complete",
+      "sortOrder": 848
+    },
+    {
+      "eventId": 532,
+      "periodDescriptor": {
+        "number": 5,
+        "periodType": "SO",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "00:00",
+      "timeRemaining": "00:00",
+      "situationCode": "1010",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 521,
+      "typeDescKey": "period-end",
+      "sortOrder": 849
+    },
+    {
+      "eventId": 536,
+      "periodDescriptor": {
+        "number": 5,
+        "periodType": "SO",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "00:00",
+      "timeRemaining": "00:00",
+      "situationCode": "1010",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 524,
+      "typeDescKey": "game-end",
+      "sortOrder": 853
     }
   ],
   "rosterSpots": [
@@ -7501,45 +7702,5 @@
     }
   ],
   "regPeriods": 3,
-  "summary": {
-    "iceSurface": {
-      "awayTeam": {
-        "forwards": [],
-        "defensemen": [],
-        "goalies": [
-          {
-            "playerId": 8483703,
-            "name": {
-              "default": "S. Murashov"
-            },
-            "sweaterNumber": 1,
-            "positionCode": "G",
-            "headshot": "https://assets.nhle.com/mugs/nhl/20262027/PIT/8483703.png",
-            "totalSOI": 3867
-          }
-        ],
-        "penaltyBox": []
-      },
-      "homeTeam": {
-        "forwards": [],
-        "defensemen": [],
-        "goalies": [
-          {
-            "playerId": 8476883,
-            "name": {
-              "default": "A. Vasilevskiy",
-              "cs": "A. Vasilevskij",
-              "fi": "A. Vasilevski",
-              "sk": "A. Vasilevskij"
-            },
-            "sweaterNumber": 88,
-            "positionCode": "G",
-            "headshot": "https://assets.nhle.com/mugs/nhl/20262027/TBL/8476883.png",
-            "totalSOI": 3900
-          }
-        ],
-        "penaltyBox": []
-      }
-    }
-  }
+  "summary": {}
 }
