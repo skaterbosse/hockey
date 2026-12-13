@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "date": "2026-12-12",
-  "generatedAt": "2026-12-13T04:11:11.664625+00:00",
+  "generatedAt": "2026-12-13T04:21:12.655688+00:00",
   "summary": {
-    "COMPLETE": 21,
-    "INCOMPLETE": 7
+    "COMPLETE": 22,
+    "INCOMPLETE": 6
   },
   "games": [
     {
@@ -99,14 +99,14 @@
       "league": "AHL",
       "gameDate": "2026-12-12",
       "gameStatus": "FINAL",
-      "qualityStatus": "INCOMPLETE",
+      "qualityStatus": "COMPLETE",
       "checks": {
         "final": "PASS",
-        "ahlSnapshot": "FAIL",
+        "ahlSnapshot": "PASS",
         "rawIdentity": "PASS",
-        "rawFinal": "FAIL",
-        "rawScore": "FAIL",
-        "score": "FAIL",
+        "rawFinal": "PASS",
+        "rawScore": "PASS",
+        "score": "PASS",
         "goalEvents": "PASS",
         "duplicateGoals": "PASS",
         "goalTimes": "PASS",
@@ -119,18 +119,9 @@
         "recap": "NA",
         "condensed": "NA"
       },
-      "reasons": [
-        "RAW_STATS_MISMATCH",
-        "RAW_NOT_FINAL",
-        "SCORE_MISMATCH"
-      ],
-      "requiredActions": [
-        "FETCH_MATCH_DATA",
-        "FETCH_SCHEDULE"
-      ],
-      "details": {
-        "ahlSnapshot": "raw game not final or wrong game ID"
-      }
+      "reasons": [],
+      "requiredActions": [],
+      "details": {}
     },
     {
       "gameId": "1029488",
@@ -165,19 +156,39 @@
       "gameId": "1029489",
       "league": "AHL",
       "gameDate": "2026-12-12",
-      "gameStatus": "LIVE",
+      "gameStatus": "FINAL",
       "qualityStatus": "INCOMPLETE",
       "checks": {
-        "final": "FAIL"
+        "final": "PASS",
+        "ahlSnapshot": "FAIL",
+        "rawIdentity": "PASS",
+        "rawFinal": "FAIL",
+        "rawScore": "FAIL",
+        "score": "FAIL",
+        "goalEvents": "PASS",
+        "duplicateGoals": "PASS",
+        "goalTimes": "PASS",
+        "goalIdentities": "PASS",
+        "playerStats": "PASS",
+        "individualScoring": "PASS",
+        "goalies": "PASS",
+        "shootout": "PASS",
+        "goalVideos": "NA",
+        "recap": "NA",
+        "condensed": "NA"
       },
       "reasons": [
-        "GAME_NOT_FINAL"
+        "RAW_STATS_MISMATCH",
+        "RAW_NOT_FINAL",
+        "SCORE_MISMATCH"
       ],
       "requiredActions": [
         "FETCH_MATCH_DATA",
         "FETCH_SCHEDULE"
       ],
-      "details": {}
+      "details": {
+        "ahlSnapshot": "raw game not final or wrong game ID"
+      }
     },
     {
       "gameId": "1029490",
