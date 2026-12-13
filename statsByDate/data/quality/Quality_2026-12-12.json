@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "date": "2026-12-12",
-  "generatedAt": "2026-12-13T01:01:17.266237+00:00",
+  "generatedAt": "2026-12-13T01:31:07.210154+00:00",
   "summary": {
     "INCOMPLETE": 21,
     "COMPLETE": 7
@@ -65,7 +65,7 @@
       "gameId": "1029487",
       "league": "AHL",
       "gameDate": "2026-12-12",
-      "gameStatus": "UNKNOWN",
+      "gameStatus": "LIVE",
       "qualityStatus": "INCOMPLETE",
       "checks": {
         "final": "FAIL"
@@ -112,7 +112,7 @@
       "gameId": "1029489",
       "league": "AHL",
       "gameDate": "2026-12-12",
-      "gameStatus": "UNKNOWN",
+      "gameStatus": "LIVE",
       "qualityStatus": "INCOMPLETE",
       "checks": {
         "final": "FAIL"
@@ -251,7 +251,7 @@
       "gameId": "1029495",
       "league": "AHL",
       "gameDate": "2026-12-12",
-      "gameStatus": "UNKNOWN",
+      "gameStatus": "LIVE",
       "qualityStatus": "INCOMPLETE",
       "checks": {
         "final": "FAIL"
@@ -287,19 +287,39 @@
       "gameId": "1029497",
       "league": "AHL",
       "gameDate": "2026-12-12",
-      "gameStatus": "LIVE",
+      "gameStatus": "FINAL",
       "qualityStatus": "INCOMPLETE",
       "checks": {
-        "final": "FAIL"
+        "final": "PASS",
+        "ahlSnapshot": "FAIL",
+        "rawIdentity": "PASS",
+        "rawFinal": "FAIL",
+        "rawScore": "FAIL",
+        "score": "FAIL",
+        "goalEvents": "PASS",
+        "duplicateGoals": "PASS",
+        "goalTimes": "PASS",
+        "goalIdentities": "PASS",
+        "playerStats": "PASS",
+        "individualScoring": "PASS",
+        "goalies": "PASS",
+        "shootout": "PASS",
+        "goalVideos": "NA",
+        "recap": "NA",
+        "condensed": "NA"
       },
       "reasons": [
-        "GAME_NOT_FINAL"
+        "RAW_STATS_MISMATCH",
+        "RAW_NOT_FINAL",
+        "SCORE_MISMATCH"
       ],
       "requiredActions": [
         "FETCH_MATCH_DATA",
         "FETCH_SCHEDULE"
       ],
-      "details": {}
+      "details": {
+        "ahlSnapshot": "raw game not final or wrong game ID"
+      }
     },
     {
       "gameId": "1029498",
@@ -544,7 +564,7 @@
       "gameId": "2026020523",
       "league": "NHL",
       "gameDate": "2026-12-12",
-      "gameStatus": "SCHEDULED",
+      "gameStatus": "LIVE",
       "qualityStatus": "INCOMPLETE",
       "checks": {
         "final": "FAIL"
