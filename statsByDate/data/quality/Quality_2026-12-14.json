@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "date": "2026-12-14",
-  "generatedAt": "2026-12-15T04:41:05.364493+00:00",
+  "generatedAt": "2026-12-15T04:51:05.054276+00:00",
   "summary": {
     "COMPLETE": 3,
     "INCOMPLETE": 2
@@ -101,19 +101,45 @@
       "gameId": "2026020534",
       "league": "NHL",
       "gameDate": "2026-12-14",
-      "gameStatus": "LIVE",
+      "gameStatus": "FINAL",
       "qualityStatus": "INCOMPLETE",
       "checks": {
-        "final": "FAIL"
+        "final": "PASS",
+        "rawIdentity": "PASS",
+        "rawFinal": "PASS",
+        "rawScore": "PASS",
+        "score": "PASS",
+        "goalEvents": "PASS",
+        "duplicateGoals": "PASS",
+        "goalTimes": "PASS",
+        "goalIdentities": "PASS",
+        "playerStats": "PASS",
+        "individualScoring": "PASS",
+        "goalies": "PASS",
+        "shootout": "PASS",
+        "goalVideos": "FAIL",
+        "recap": "FAIL",
+        "condensed": "FAIL"
       },
       "reasons": [
-        "GAME_NOT_FINAL"
+        "MISSING_GOAL_VIDEOS",
+        "MISSING_RECAP",
+        "MISSING_CONDENSED"
       ],
       "requiredActions": [
-        "FETCH_MATCH_DATA",
-        "FETCH_SCHEDULE"
+        "FETCH_CONDENSED",
+        "FETCH_GOAL_VIDEOS",
+        "FETCH_RECAP"
       ],
-      "details": {}
+      "details": {
+        "missingGoalVideos": [
+          {
+            "period": "4",
+            "time": "01:39",
+            "scorerId": "8482699"
+          }
+        ]
+      }
     },
     {
       "gameId": "2026020535",
