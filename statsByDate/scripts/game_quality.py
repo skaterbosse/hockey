@@ -13,6 +13,30 @@ def seconds(v):
     if n>=60: raise ValueError('invalid seconds')
     return m*60+n
 
+def nhl_landing_shootout(g, landing):
+    """Independent final NHL shootout evidence; None if unavailable or stale."""
+    if not isinstance(landing,dict) or s(landing.get('id'))!=g['GameID'] or landing.get('gameState') not in ('OFF','FINAL'):
+        return None
+    if not all(s((landing.get(side.lower()+'Team') or {}).get('id'))==g[side+'TeamID'] for side in ('Home','Away')):
+        return None
+    shootout=(landing.get('summary') or {}).get('shootout')
+    if shootout is None:return None
+    events=shootout.get('events')
+    if not isinstance(events,list) or not events:raise ValueError('Missing final landing shootout events')
+    result={'goal':'Scored','save':'Missed','miss':'Missed'}
+    rows=[]
+    for event in events:
+        team=event.get('teamAbbrev')
+        if isinstance(team,dict):team=team.get('default')
+        pid=s(event.get('playerId')); attempt=s(event.get('sequence'))
+        outcome=result.get(s(event.get('result')).lower())
+        if team not in (g['HomeCode'],g['AwayCode']) or not pid.isdigit() or not attempt.isdigit() or not outcome:
+            raise ValueError('Invalid landing shootout event')
+        rows.append(dict(TeamCode=team,PlayerID=pid,Attempt=int(attempt),Result=outcome))
+    if sorted(r['Attempt'] for r in rows)!=list(range(1,len(rows)+1)):
+        raise ValueError('Non-contiguous landing shootout sequence')
+    return rows
+
 def validate(g, players, goals, shots, rawdir, recaps, condensed):
     gid=g['GameID']; league=g['League']; checks={}; reasons=[]; actions=set(); details={}
     def check(name, ok, reason, *acts):
@@ -71,6 +95,25 @@ def validate(g, players, goals, shots, rawdir, recaps, condensed):
             sc=Counter(r['TeamCode'] for r in shots if r['Result']=='Scored')
             check('shootout',signature(shots,sf)==signature(rs,sf) and (bool(shots) and sc[winner]>sc[away if winner==home else home] if so else not shots),'SHOOTOUT_INCOMPLETE','FETCH_MATCH_DATA')
             if league=='NHL':
+                # The CSV and PBP parser can agree while omitting an attempt.
+                # Cross-check an independent endpoint when its final data is available.
+                if so:
+                    try:
+                        landing=raw('landing.json')
+                    except (OSError,ValueError):
+                        skip('shootoutLanding')
+                    else:
+                        try:
+                            expected_so=nhl_landing_shootout(g,landing)
+                            if expected_so is None:skip('shootoutLanding')
+                            else:
+                                check('shootoutLanding',signature(shots,sf)==signature(expected_so,sf),
+                                      'SHOOTOUT_LANDING_MISMATCH','FETCH_MATCH_DATA')
+                                details['shootoutLanding']={'csvAttempts':len(shots),'landingAttempts':len(expected_so)}
+                        except (ValueError,TypeError,KeyError,AttributeError) as e:
+                            check('shootoutLanding',False,'SHOOTOUT_LANDING_INVALID','FETCH_MATCH_DATA')
+                            details['shootoutLanding']={'error':str(e)}
+                else:skip('shootoutLanding')
                 missing=[{'period':r['Period'],'time':r['Time'],'scorerId':r['ScorerID']} for r in gg if not r.get('VideoURL','').startswith(('https://','http://'))]
                 details['missingGoalVideos']=missing
                 check('goalVideos',not missing,'MISSING_GOAL_VIDEOS','FETCH_GOAL_VIDEOS')

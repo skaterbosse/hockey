@@ -302,7 +302,7 @@ def nhl_shootout(game, pbp):
     """NHL SO-period events; only recognized attempt events, not regular-time penalty shots."""
     out=[]
     types={'goal':'Scored','shot-on-goal':'Missed','missed-shot':'Missed',
-           'blocked-shot':'Missed'}
+           'blocked-shot':'Missed','failed-shot-attempt':'Missed'}
     # NHL team IDs are authoritative in play-by-play.json.
     # Games CSV may omit HomeTeamID/AwayTeamID or contain blank values.
     home_id=str((pbp.get('homeTeam') or {}).get('id') or game.get('HomeTeamID') or '')
