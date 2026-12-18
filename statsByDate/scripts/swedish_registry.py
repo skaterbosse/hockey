@@ -10,6 +10,17 @@ def pos(s):
     for k,values in [('G',{'G','GOALIE','GOALTENDER'}),('D',{'D','LD','RD','DEFENSEMAN'}),('F',{'F','C','L','R','LW','RW','W','FORWARD'})]:
         if p & values:return k
     return ''
+def birth_date(value):
+    """Only accept actual ISO calendar dates, never partial or malformed dates."""
+    value=str(value or '').strip()
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}',value):return ''
+    try:return date.fromisoformat(value).isoformat()
+    except ValueError:return ''
+
+def birth_conflict(r,dob):
+    return bool(dob and ((r.get('BirthDate') and r['BirthDate']!=dob) or
+                         (r.get('BirthYear') and r['BirthYear']!=dob[:4])))
+
 def read(p,delimiter=';'):
     with p.open(encoding='utf-8-sig',newline='') as f:return list(csv.DictReader(f,delimiter=delimiter))
 FIELDS='Name Nationality BirthDate BirthYear NHLPlayerID AHLPlayerID EliteProspectsPlayerID Position LastTeam LastTeamCode LastLeague LastGameDate LastGameID LastTeamSource LastUpdated IdentitySource NHLJerseyNumber AHLJerseyNumber NHLJerseyDate AHLJerseyDate'.split()
@@ -91,7 +102,19 @@ class Registry:
             team,code=canonical_team(league,team,'')
             self.change(r,LastTeam=team,LastTeamCode=code,LastLeague=league,LastTeamSource='EP_SINGLE' if len(options)==1 else 'EP_FALLBACK')
         self.correct_identities();self.validate()
-    def match(self,league,pid,name,position,official=''):
+    def candidate(self,league,pid,name,position,official=''):
+        """Find a unique unlinked full-name/position candidate without changing it."""
+        if league not in ('NHL','AHL') or not pid or official not in ('','SWE'):return None
+        field=league+'PlayerID'
+        if any(r[field]==pid for r in self.rows):return None
+        p=pos(position)
+        candidates=[r for r in self.rows if key(r['Name'])==key(name)]
+        compatible=[r for r in candidates if p and r['Position']==p and not r[field]]
+        if len(compatible)==1 and all(r['Position'] and (r is compatible[0] or r['Position']!=p) for r in candidates):
+            return compatible[0]
+        if candidates:print(f'IDENTITY REVIEW {league} {pid} {name} {position}')
+        return None
+    def match(self,league,pid,name,position,official='',dob=''):
         if league not in ('NHL','AHL') or not pid:return None
         if official not in ('','SWE'):
             if any(r[league+'PlayerID']==pid for r in self.rows):
@@ -99,16 +122,22 @@ class Registry:
             return None
         field=league+'PlayerID'; exact=[r for r in self.rows if r[field]==pid]
         if exact:return exact[0]
-        p=pos(position)
-        candidates=[r for r in self.rows if key(r['Name'])==key(name)]
-        compatible=[r for r in candidates if p and r['Position']==p and not r[field]]
-        if len(compatible)==1 and all(r['Position'] and (r is compatible[0] or r['Position']!=p) for r in candidates) and official in ('','SWE'):
-            r=compatible[0];self.change(r,**{field:pid,'IdentitySource':'MATCH_NAME_POSITION'});return r
-        if candidates:print(f'IDENTITY REVIEW {league} {pid} {name} {position}')
-        return None
+        r=self.candidate(league,pid,name,position,official)
+        if r:
+            if birth_conflict(r,dob):
+                print(f'IDENTITY REVIEW birth date conflict {league} {pid} {name}: {dob}')
+                return None
+            self.change(r,**{field:pid,'IdentitySource':'MATCH_NAME_POSITION'})
+        return r
     def observe(self,p,played=True,official=''):
-        r=self.match(p['League'],str(p['PlayerID']),p['Name'],p.get('Position') or p.get('Role'),official)
+        dob=birth_date(p.get('BirthDate'))
+        r=self.match(p['League'],str(p['PlayerID']),p['Name'],p.get('Position') or p.get('Role'),official,dob)
         if not r:return None
+        if dob:
+            if birth_conflict(r,dob):
+                print(f'IDENTITY REVIEW birth date conflict {p["League"]} {p["PlayerID"]} {r["Name"]}: {dob}; keeping registry')
+            else:
+                self.change(r,BirthDate=r['BirthDate'] or dob,BirthYear=r['BirthYear'] or dob[:4])
         if not r['Position'] and pos(p.get('Position') or p.get('Role')):self.change(r,Position=pos(p.get('Position') or p.get('Role')))
         toi=str(p.get('TimeOnIce') or '').strip(); positive=bool(re.search(r'[1-9]',toi))
         # AHL skater TOI is not supplied; game-summary skater rows are participation evidence.
@@ -137,7 +166,13 @@ def main():
     for f in sorted((a.data_dir/'playerstats').glob('PlayerStats_*.csv'),reverse=True):
         schedule=a.data_dir/'games'/f.name.replace('PlayerStats_','Games_')
         completed={(g['League'],g['GameID']) for g in read(schedule) if g.get('Status','').upper() in ('FINAL','OFF')} if schedule.exists() else set()
-        for row in read(f):r.observe(row,played=(row['League'],row['GameID']) in completed,official=row.get('Nationality','') if 'NAME' not in row.get('NationalitySource','') else '')
+        for row in read(f):
+            official=row.get('Nationality','') if 'NAME' not in row.get('NationalitySource','') else ''
+            # Offline CSV replay must not bypass live NHL profile verification
+            # when the snapshot has no ID-based nationality evidence.
+            if row['League']=='NHL' and not official and not any(x['NHLPlayerID']==row['PlayerID'] for x in r.rows):
+                continue
+            r.observe(row,played=(row['League'],row['GameID']) in completed,official=official)
         if not schedule.exists():print('No schedule: club verification skipped for',f.name)
     print('Players:',len(r.rows),'GAME:',sum(x['LastTeamSource']=='GAME' for x in r.rows),'EP:',sum(x['LastTeamSource'].startswith('EP') for x in r.rows))
     for lg in ('NHL','AHL'):

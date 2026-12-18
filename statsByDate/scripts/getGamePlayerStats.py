@@ -189,10 +189,21 @@ def player_base(game,team,code,pid,name,pos,role,lookups,source):
                 Nationality=nat,NationalitySource=nat_src,Source=source)
 
 
-def nhl_players(game,box,lookups):
+def nhl_players(game,box,lookups,pbp=None):
     result=[]
     bx=box.get('playerByGameStats') or box.get('boxscore') or {}
     roster_numbers={str(x.get('playerId')):x.get('sweaterNumber',x.get('jerseyNumber','')) for x in box.get('rosterSpots',[]) if isinstance(x,dict) and x.get('playerId') is not None}
+    # The boxscore may contain abbreviated names. Match full play-by-play
+    # roster names by unique player ID and the correct team, never by initials.
+    roster={}
+    duplicates=set()
+    for spot in (pbp or {}).get('rosterSpots') or []:
+        if not isinstance(spot,dict):continue
+        pid=first(spot,'playerId')
+        if not pid:continue
+        if pid in roster:duplicates.add(pid)
+        roster[pid]=spot
+    for pid in duplicates:roster.pop(pid,None)
     for side in ('away','home'):
         info=box.get(side+'Team') or {}
         team=game['AwayTeam' if side=='away' else 'HomeTeam']
@@ -206,8 +217,14 @@ def nhl_players(game,box,lookups):
                     pid=first(p,'playerId','id')
                     name=(' '.join(x for x in (first(p,'firstName'),first(p,'lastName')) if x)).strip() or first(p,'name')
                     pos=first(p,'position','positionCode')
+                    spot=roster.get(pid,{})
+                    teamid=str(game.get('AwayTeamID' if side=='away' else 'HomeTeamID') or info.get('id') or '')
+                    if not teamid or first(spot,'teamId')!=teamid:spot={}
+                    fn,ln=first(spot,'firstName'),first(spot,'lastName')
+                    if fn and ln and full_name(fn+' '+ln):name=fn+' '+ln
+                    pos=pos or first(spot,'positionCode')
                     r=player_base(game,team,code,pid,name,pos,role,lookups,'NHL_API')
-                    r['JerseyNumber']=first(p,'sweaterNumber','jerseyNumber','jersey','number') or roster_numbers.get(str(pid),'')
+                    r['JerseyNumber']=first(p,'sweaterNumber','jerseyNumber','jersey','number') or first(spot,'sweaterNumber','jerseyNumber') or roster_numbers.get(str(pid),'')
                     r.update(Goals=val(p,'goals'),Assists=val(p,'assists'),Points=val(p,'points'),
                              PlusMinus=val(p,'plusMinus'),TimeOnIce=val(p,'toi','timeOnIce'),
                              Shots=val(p,'sog','shots'),PenaltyMinutes=val(p,'pim','penaltyMinutes'))
@@ -383,13 +400,15 @@ def ahl_players(game,raw,lookups):
                 info=entry.get('info') if isinstance(entry.get('info'),dict) else entry
                 stats=entry.get('stats') if isinstance(entry.get('stats'),dict) else entry
                 pid=first(info,'id','playerId','player_id','personId')
-                name=first(info,'name','playerName','fullName')
-                if not name:
-                    name=' '.join(filter(None,(first(info,'firstName','first_name'),first(info,'lastName','last_name'))))
+                fn,ln=first(info,'firstName','first_name'),first(info,'lastName','last_name')
+                split_name=' '.join(filter(None,(fn,ln)))
+                name=split_name if fn and ln and full_name(split_name) else first(info,'name','playerName','fullName') or split_name
                 if not pid or not name:
                     raise ValueError(f'AHL {game["GameID"]} {side} {role}: missing player ID/name; fields={list(entry)}')
                 pos=first(info,'position','position_code')
                 r=player_base(game,team,code,pid,name,pos,role,lookups,'AHL_HOCKEYTECH')
+                # Internal identity evidence only; not a new PlayerStats CSV field.
+                r['BirthDate']=first(info,'birthDate','birth_date')
                 r['JerseyNumber']=first(info,'jerseyNumber','sweaterNumber','jersey','number','uniformNumber')
                 r.update(Goals=val(stats,'goals','g'),Assists=val(stats,'assists','a'),
                          Points=val(stats,'points','pts'),PlusMinus=val(stats,'plusMinus','plus_minus','plusminus'),
@@ -527,13 +546,15 @@ def ahl_players_v2(game,raw,lookups):
             if not isinstance(p,dict): continue
             obj=p.get('player') if isinstance(p.get('player'),dict) else p
             pid=first(obj,'player_id','playerId','id','personId')
-            name=first(obj,'name','player_name','playerName','fullName')
-            if not name: name=' '.join(x for x in (first(obj,'firstName','first_name'),first(obj,'lastName','last_name')) if x)
+            fn,ln=first(obj,'firstName','first_name'),first(obj,'lastName','last_name')
+            split_name=' '.join(filter(None,(fn,ln)))
+            name=split_name if fn and ln and full_name(split_name) else first(obj,'name','player_name','playerName','fullName') or split_name
             if not name and not pid: continue
             role='goalie' if ('goalie' in low or first(obj,'position','position_code').upper()=='G') else 'skater'
             pos=first(obj,'position','position_code')
             stats=p.get('stats') if isinstance(p.get('stats'),dict) else p
             r=player_base(game,team,code,pid,name,pos,role,lookups,'AHL_HOCKEYTECH')
+            r['BirthDate']=first(obj,'birthDate','birth_date')
             r.update(Goals=val(stats,'goals','g'),Assists=val(stats,'assists','a'),
                      Points=val(stats,'points','pts'),PlusMinus=val(stats,'plus_minus','plusMinus','plusminus'),
                      TimeOnIce=(val(stats,'timeOnIce','toi') if role=='goalie' else None),Shots=val(stats,'shots','shots_on_goal','sog'),
@@ -553,6 +574,48 @@ def diagnostic_structure(raw):
     root=ahl_root(raw)
     groups=ahl_find_player_groups(root)
     return 'top-level keys=' + ','.join(map(str,list(root)[:35])) + '; player arrays=' + ','.join('/'.join(map(str,p)) for p,_ in groups[:20])
+
+def observe_identity(registry,row,lookups,played,profile_cache):
+    """Verify new NHL links using a player profile; AHL already carries DOB."""
+    from swedish_registry import key, pos, birth_date, birth_conflict
+    league,pid=row['League'],str(row['PlayerID'])
+    direct=lookups[0].get((league,pid),('',''))[0]
+    verified=False
+    if league=='NHL' and not any(r['NHLPlayerID']==pid for r in registry.rows):
+        candidate=registry.candidate(league,pid,row['Name'],row.get('Position') or row.get('Role'),direct)
+        if candidate is None:return None
+        # At most one profile lookup per new candidate in this run.
+        if pid not in profile_cache:
+            try:
+                profile_cache[pid]=fetch(f'https://api-web.nhle.com/v1/player/{pid}/landing')
+            except Exception as e:
+                print(f'IDENTITY REVIEW NHL {pid}: player profile unavailable: {e}',file=sys.stderr)
+                profile_cache[pid]=None
+        profile=profile_cache[pid]
+        if not isinstance(profile,dict):return None
+        fn,ln=first(profile,'firstName'),first(profile,'lastName')
+        dob=birth_date(first(profile,'birthDate'))
+        # Birth country is not citizenship. If born abroad (or missing country),
+        # require corroborating ID nationality or an already recorded exact DOB.
+        if (first(profile,'playerId')!=pid or not fn or not ln or
+                key(fn+' '+ln)!=key(candidate['Name']) or
+                (first(profile,'birthCountry').upper()!='SWE' and direct!='SWE' and candidate['BirthDate']!=dob) or
+                pos(first(profile,'position'))!=candidate['Position'] or
+                not dob or birth_conflict(candidate,dob)):
+            print(f'IDENTITY REVIEW NHL {pid}: player profile does not verify {candidate["Name"]}',file=sys.stderr)
+            return None
+        row['BirthDate']=dob
+        verified=True
+    identity=registry.observe(row,played=played,official=direct)
+    if identity:
+        if verified:registry.change(identity,IdentitySource='PROFILE_ID_VERIFIED')
+        row['Nationality']='SWE'; row['NationalitySource']='SWE_REGISTER_ID'
+        lookups[0][(league,pid)]=('SWE','SWE_REGISTER_ID')
+        if full_name(identity['Name']):
+            row['Name']=identity['Name']
+            lookups[2][(league,pid)]=identity['Name']
+    return identity
+
 
 def fill_goal_names(goals,players,lookups):
     names={(p['League'],str(p['PlayerID'])):p['Name'] for p in players if p['PlayerID']}
@@ -625,7 +688,7 @@ def main():
     lookups=load_nationalities({'NHL':args.nhl_players,'AHL':args.ahl_players},args.ep_overrides,args.swe_register or args.data_dir/'players'/'SWE_players.csv')
     from swedish_registry import Registry
     registry=Registry(args.swe_register or args.data_dir/'players'/'SWE_players.csv')
-    players=[];goals=[];shootouts=[];errors=[];successful_games=set()
+    players=[];goals=[];shootouts=[];errors=[];successful_games=set();profile_cache={}
     for g in games:
         league=g['League'];gid=g['GameID']
         base=args.data_dir/'raw'/'games'/league/gid
@@ -680,7 +743,7 @@ def main():
                         if actual != expected:
                             raise ValueError(f'NHL final goals mismatch: {actual}/{expected}; '
                                              'preserving existing CSV for this game')
-                p=nhl_players(g,box,lookups);sc=nhl_goals(g,pbp);so=nhl_shootout(g,pbp)
+                p=nhl_players(g,box,lookups,pbp);sc=nhl_goals(g,pbp);so=nhl_shootout(g,pbp)
                 try:
                     landing,landing_state=cached(work/'landing.json',f'{NHL_URL}/{gid}/landing',None,refresh_game)
                     if str(landing.get('id')) != gid: raise ValueError('NHL landing GameID mismatch')
@@ -751,11 +814,8 @@ def main():
                 for name in ('boxscore.json','play-by-play.json','landing.json'):
                     if (work/name).is_file(): (work/name).replace(base/name)
             for row in p:
-                direct=lookups[0].get((league,str(row['PlayerID'])), ('',''))[0]
-                identity=registry.observe(row,played=str(g.get("Status", "")).strip().upper() in completed_statuses,official=direct)
-                if identity:
-                    row['Nationality']='SWE'; row['NationalitySource']='SWE_REGISTER_ID'
-                    lookups[0][(league,str(row['PlayerID']))]=('SWE','SWE_REGISTER_ID')
+                observe_identity(registry,row,lookups,
+                                 str(g.get("Status", "")).strip().upper() in completed_statuses,profile_cache)
             players.extend(p);goals.extend(sc);shootouts.extend(so)
             successful_games.add((league, gid))
             print(f'INFO {league} {gid}: {len(p)} players, {len(sc)} goals, {len(so)} shootout attempts ({state1}{", "+state2 if state2 else ""})')
