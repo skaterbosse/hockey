@@ -50,7 +50,7 @@
     },
     "abbrev": "CGY",
     "score": 1,
-    "sog": 17,
+    "sog": 21,
     "logo": "https://assets.nhle.com/logos/nhl/svg/CGY_light.svg",
     "darkLogo": "https://assets.nhle.com/logos/nhl/svg/CGY_dark.svg",
     "radioLink": "https://d2igy0yla8zi0u.cloudfront.net/cgy/20262027/cgy-radio.m3u8",
@@ -68,8 +68,8 @@
       "default": "Panthers"
     },
     "abbrev": "FLA",
-    "score": 3,
-    "sog": 15,
+    "score": 4,
+    "sog": 17,
     "logo": "https://assets.nhle.com/logos/nhl/svg/FLA_light.svg",
     "darkLogo": "https://assets.nhle.com/logos/nhl/svg/FLA_dark.svg",
     "radioLink": "https://d2igy0yla8zi0u.cloudfront.net/fla/20262027/fla-radio.m3u8",
@@ -85,9 +85,9 @@
   "shootoutInUse": true,
   "otInUse": true,
   "clock": {
-    "timeRemaining": "08:07",
-    "secondsRemaining": 487,
-    "running": false,
+    "timeRemaining": "05:48",
+    "secondsRemaining": 348,
+    "running": true,
     "inIntermission": false
   },
   "displayPeriod": 2,
@@ -3915,18 +3915,19 @@
       "timeRemaining": "12:30",
       "situationCode": "1541",
       "homeTeamDefendingSide": "left",
-      "typeCode": 507,
-      "typeDescKey": "missed-shot",
+      "typeCode": 506,
+      "typeDescKey": "shot-on-goal",
       "sortOrder": 387,
       "details": {
         "xCoord": -80,
         "yCoord": 20,
         "zoneCode": "O",
-        "reason": "hit-right-post",
         "shotType": "wrist",
         "shootingPlayerId": 8484860,
         "goalieInNetId": 8474593,
-        "eventOwnerTeamId": 20
+        "eventOwnerTeamId": 20,
+        "awaySOG": 15,
+        "homeSOG": 11
       }
     },
     {
@@ -4168,7 +4169,7 @@
         "shootingPlayerId": 8481167,
         "goalieInNetId": 8474593,
         "eventOwnerTeamId": 20,
-        "awaySOG": 15,
+        "awaySOG": 16,
         "homeSOG": 11
       }
     },
@@ -4197,6 +4198,29 @@
       }
     },
     {
+      "eventId": 711,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "11:02",
+      "timeRemaining": "08:58",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 503,
+      "typeDescKey": "hit",
+      "sortOrder": 430,
+      "details": {
+        "xCoord": 73,
+        "yCoord": -36,
+        "zoneCode": "O",
+        "eventOwnerTeamId": 13,
+        "hittingPlayerId": 8477903,
+        "hitteePlayerId": 8477971
+      }
+    },
+    {
       "eventId": 694,
       "periodDescriptor": {
         "number": 2,
@@ -4207,17 +4231,17 @@
       "timeRemaining": "08:52",
       "situationCode": "1551",
       "homeTeamDefendingSide": "left",
-      "typeCode": 507,
-      "typeDescKey": "missed-shot",
-      "sortOrder": 430,
+      "typeCode": 508,
+      "typeDescKey": "blocked-shot",
+      "sortOrder": 431,
       "details": {
-        "xCoord": -46,
-        "yCoord": -12,
-        "zoneCode": "O",
-        "reason": "above-crossbar",
+        "xCoord": -55,
+        "yCoord": -10,
+        "zoneCode": "D",
+        "blockingPlayerId": 8477932,
         "shootingPlayerId": 8483495,
-        "goalieInNetId": 8474593,
-        "eventOwnerTeamId": 20
+        "eventOwnerTeamId": 20,
+        "reason": "blocked"
       }
     },
     {
@@ -4233,16 +4257,63 @@
       "homeTeamDefendingSide": "left",
       "typeCode": 506,
       "typeDescKey": "shot-on-goal",
-      "sortOrder": 439,
+      "sortOrder": 440,
       "details": {
         "xCoord": -60,
         "yCoord": 20,
         "zoneCode": "O",
+        "shotType": "snap",
         "shootingPlayerId": 8482679,
         "goalieInNetId": 8474593,
         "eventOwnerTeamId": 20,
         "awaySOG": 17,
-        "homeSOG": 14
+        "homeSOG": 11
+      }
+    },
+    {
+      "eventId": 712,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "11:44",
+      "timeRemaining": "08:16",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 503,
+      "typeDescKey": "hit",
+      "sortOrder": 441,
+      "details": {
+        "xCoord": -91,
+        "yCoord": 31,
+        "zoneCode": "O",
+        "eventOwnerTeamId": 20,
+        "hittingPlayerId": 8480028,
+        "hitteePlayerId": 8484304
+      }
+    },
+    {
+      "eventId": 713,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "11:46",
+      "timeRemaining": "08:14",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 503,
+      "typeDescKey": "hit",
+      "sortOrder": 442,
+      "details": {
+        "xCoord": -22,
+        "yCoord": 41,
+        "zoneCode": "N",
+        "eventOwnerTeamId": 13,
+        "hittingPlayerId": 8480801,
+        "hitteePlayerId": 8480727
       }
     },
     {
@@ -4258,16 +4329,17 @@
       "homeTeamDefendingSide": "left",
       "typeCode": 506,
       "typeDescKey": "shot-on-goal",
-      "sortOrder": 440,
+      "sortOrder": 443,
       "details": {
         "xCoord": 50,
         "yCoord": 25,
         "zoneCode": "O",
+        "shotType": "snap",
         "shootingPlayerId": 8480801,
         "goalieInNetId": 8481692,
         "eventOwnerTeamId": 13,
         "awaySOG": 17,
-        "homeSOG": 14
+        "homeSOG": 12
       }
     },
     {
@@ -4283,10 +4355,618 @@
       "homeTeamDefendingSide": "left",
       "typeCode": 516,
       "typeDescKey": "stoppage",
-      "sortOrder": 441,
+      "sortOrder": 444,
       "details": {
         "reason": "goalie-stopped-after-sog",
         "secondaryReason": "tv-timeout"
+      }
+    },
+    {
+      "eventId": 706,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "11:53",
+      "timeRemaining": "08:07",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 502,
+      "typeDescKey": "faceoff",
+      "sortOrder": 447,
+      "details": {
+        "eventOwnerTeamId": 20,
+        "losingPlayerId": 8477935,
+        "winningPlayerId": 8484154,
+        "xCoord": 69,
+        "yCoord": 22,
+        "zoneCode": "D"
+      }
+    },
+    {
+      "eventId": 714,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "12:13",
+      "timeRemaining": "07:47",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 506,
+      "typeDescKey": "shot-on-goal",
+      "sortOrder": 448,
+      "details": {
+        "xCoord": -38,
+        "yCoord": -38,
+        "zoneCode": "O",
+        "shotType": "snap",
+        "shootingPlayerId": 8478136,
+        "goalieInNetId": 8474593,
+        "eventOwnerTeamId": 20,
+        "awaySOG": 18,
+        "homeSOG": 12
+      }
+    },
+    {
+      "eventId": 28,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "12:16",
+      "timeRemaining": "07:44",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 516,
+      "typeDescKey": "stoppage",
+      "sortOrder": 449,
+      "details": {
+        "reason": "goalie-stopped-after-sog"
+      }
+    },
+    {
+      "eventId": 715,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "12:16",
+      "timeRemaining": "07:44",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 502,
+      "typeDescKey": "faceoff",
+      "sortOrder": 452,
+      "details": {
+        "eventOwnerTeamId": 13,
+        "losingPlayerId": 8481028,
+        "winningPlayerId": 8482113,
+        "xCoord": -69,
+        "yCoord": -22,
+        "zoneCode": "D"
+      }
+    },
+    {
+      "eventId": 730,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "12:29",
+      "timeRemaining": "07:31",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 503,
+      "typeDescKey": "hit",
+      "sortOrder": 453,
+      "details": {
+        "xCoord": 74,
+        "yCoord": -39,
+        "zoneCode": "D",
+        "eventOwnerTeamId": 20,
+        "hittingPlayerId": 8483495,
+        "hitteePlayerId": 8482113
+      }
+    },
+    {
+      "eventId": 727,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "12:40",
+      "timeRemaining": "07:20",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 509,
+      "typeDescKey": "penalty",
+      "sortOrder": 454,
+      "details": {
+        "xCoord": 27,
+        "yCoord": -18,
+        "zoneCode": "O",
+        "typeCode": "MAJ",
+        "descKey": "fighting",
+        "duration": 5,
+        "committedByPlayerId": 8482113,
+        "drawnByPlayerId": 8483495,
+        "eventOwnerTeamId": 13
+      }
+    },
+    {
+      "eventId": 724,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "12:40",
+      "timeRemaining": "07:20",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 509,
+      "typeDescKey": "penalty",
+      "sortOrder": 456,
+      "details": {
+        "xCoord": 27,
+        "yCoord": -18,
+        "zoneCode": "D",
+        "typeCode": "MAJ",
+        "descKey": "fighting",
+        "duration": 5,
+        "committedByPlayerId": 8483495,
+        "drawnByPlayerId": 8482113,
+        "eventOwnerTeamId": 20
+      }
+    },
+    {
+      "eventId": 720,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "12:40",
+      "timeRemaining": "07:20",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 502,
+      "typeDescKey": "faceoff",
+      "sortOrder": 460,
+      "details": {
+        "eventOwnerTeamId": 13,
+        "losingPlayerId": 8484860,
+        "winningPlayerId": 8477493,
+        "xCoord": -69,
+        "yCoord": 22,
+        "zoneCode": "D"
+      }
+    },
+    {
+      "eventId": 737,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "12:49",
+      "timeRemaining": "07:11",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 503,
+      "typeDescKey": "hit",
+      "sortOrder": 461,
+      "details": {
+        "xCoord": 79,
+        "yCoord": -36,
+        "zoneCode": "O",
+        "eventOwnerTeamId": 13,
+        "hittingPlayerId": 8480801,
+        "hitteePlayerId": 8482165
+      }
+    },
+    {
+      "eventId": 740,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "12:59",
+      "timeRemaining": "07:01",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 503,
+      "typeDescKey": "hit",
+      "sortOrder": 462,
+      "details": {
+        "xCoord": 98,
+        "yCoord": 0,
+        "zoneCode": "O",
+        "eventOwnerTeamId": 13,
+        "hittingPlayerId": 8477933,
+        "hitteePlayerId": 8481028
+      }
+    },
+    {
+      "eventId": 731,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "13:02",
+      "timeRemaining": "06:58",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 507,
+      "typeDescKey": "missed-shot",
+      "sortOrder": 463,
+      "details": {
+        "xCoord": 27,
+        "yCoord": -20,
+        "zoneCode": "O",
+        "reason": "wide-right",
+        "shotType": "snap",
+        "shootingPlayerId": 8477495,
+        "goalieInNetId": 8481692,
+        "eventOwnerTeamId": 13
+      }
+    },
+    {
+      "eventId": 741,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "13:05",
+      "timeRemaining": "06:55",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 503,
+      "typeDescKey": "hit",
+      "sortOrder": 464,
+      "details": {
+        "xCoord": 97,
+        "yCoord": 21,
+        "zoneCode": "O",
+        "eventOwnerTeamId": 13,
+        "hittingPlayerId": 8480801,
+        "hitteePlayerId": 8481167
+      }
+    },
+    {
+      "eventId": 733,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "13:15",
+      "timeRemaining": "06:45",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 506,
+      "typeDescKey": "shot-on-goal",
+      "sortOrder": 465,
+      "details": {
+        "xCoord": 46,
+        "yCoord": 9,
+        "zoneCode": "O",
+        "shotType": "slap",
+        "shootingPlayerId": 8477493,
+        "goalieInNetId": 8481692,
+        "eventOwnerTeamId": 13,
+        "awaySOG": 18,
+        "homeSOG": 13
+      }
+    },
+    {
+      "eventId": 734,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "13:17",
+      "timeRemaining": "06:43",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 505,
+      "typeDescKey": "goal",
+      "sortOrder": 466,
+      "details": {
+        "xCoord": 74,
+        "yCoord": 27,
+        "zoneCode": "O",
+        "shotType": "snap",
+        "scoringPlayerId": 8477495,
+        "scoringPlayerTotal": 7,
+        "assist1PlayerId": 8477493,
+        "assist1PlayerTotal": 9,
+        "assist2PlayerId": 8477933,
+        "assist2PlayerTotal": 18,
+        "eventOwnerTeamId": 13,
+        "goalieInNetId": 8481692,
+        "awayScore": 1,
+        "homeScore": 4
+      },
+      "pptReplayUrl": "https://wsr.nhle.com/sprites/20262027/2026020568/ev734.json"
+    },
+    {
+      "eventId": 735,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "13:17",
+      "timeRemaining": "06:43",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 502,
+      "typeDescKey": "faceoff",
+      "sortOrder": 469,
+      "details": {
+        "eventOwnerTeamId": 13,
+        "losingPlayerId": 8483609,
+        "winningPlayerId": 8474189,
+        "xCoord": 0,
+        "yCoord": 0,
+        "zoneCode": "N"
+      }
+    },
+    {
+      "eventId": 748,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "13:24",
+      "timeRemaining": "06:36",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 503,
+      "typeDescKey": "hit",
+      "sortOrder": 470,
+      "details": {
+        "xCoord": 98,
+        "yCoord": -2,
+        "zoneCode": "O",
+        "eventOwnerTeamId": 13,
+        "hittingPlayerId": 8477903,
+        "hitteePlayerId": 8480727
+      }
+    },
+    {
+      "eventId": 742,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "13:33",
+      "timeRemaining": "06:27",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 506,
+      "typeDescKey": "shot-on-goal",
+      "sortOrder": 471,
+      "details": {
+        "xCoord": -78,
+        "yCoord": -4,
+        "zoneCode": "O",
+        "shotType": "deflected",
+        "shootingPlayerId": 8483609,
+        "goalieInNetId": 8474593,
+        "eventOwnerTeamId": 20,
+        "awaySOG": 19,
+        "homeSOG": 13
+      }
+    },
+    {
+      "eventId": 29,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "13:38",
+      "timeRemaining": "06:22",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 516,
+      "typeDescKey": "stoppage",
+      "sortOrder": 472,
+      "details": {
+        "reason": "goalie-stopped-after-sog"
+      }
+    },
+    {
+      "eventId": 744,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "13:38",
+      "timeRemaining": "06:22",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 502,
+      "typeDescKey": "faceoff",
+      "sortOrder": 477,
+      "details": {
+        "eventOwnerTeamId": 20,
+        "losingPlayerId": 8477935,
+        "winningPlayerId": 8480028,
+        "xCoord": -69,
+        "yCoord": -22,
+        "zoneCode": "O"
+      }
+    },
+    {
+      "eventId": 749,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "13:39",
+      "timeRemaining": "06:21",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 507,
+      "typeDescKey": "missed-shot",
+      "sortOrder": 478,
+      "details": {
+        "xCoord": -54,
+        "yCoord": -16,
+        "zoneCode": "O",
+        "reason": "high-and-wide-right",
+        "shootingPlayerId": 8482679,
+        "goalieInNetId": 8474593,
+        "eventOwnerTeamId": 20
+      }
+    },
+    {
+      "eventId": 750,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "13:49",
+      "timeRemaining": "06:11",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 507,
+      "typeDescKey": "missed-shot",
+      "sortOrder": 479,
+      "details": {
+        "xCoord": -70,
+        "yCoord": -9,
+        "zoneCode": "O",
+        "reason": "above-crossbar",
+        "shootingPlayerId": 8482679,
+        "goalieInNetId": 8474593,
+        "eventOwnerTeamId": 20
+      }
+    },
+    {
+      "eventId": 30,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "13:51",
+      "timeRemaining": "06:09",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 516,
+      "typeDescKey": "stoppage",
+      "sortOrder": 480,
+      "details": {
+        "reason": "puck-in-netting"
+      }
+    },
+    {
+      "eventId": 751,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "13:51",
+      "timeRemaining": "06:09",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 502,
+      "typeDescKey": "faceoff",
+      "sortOrder": 481,
+      "details": {
+        "eventOwnerTeamId": 13,
+        "losingPlayerId": 8480028,
+        "winningPlayerId": 8477935,
+        "xCoord": -69,
+        "yCoord": -22,
+        "zoneCode": "D"
+      }
+    },
+    {
+      "eventId": 753,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "13:54",
+      "timeRemaining": "06:06",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 506,
+      "typeDescKey": "shot-on-goal",
+      "sortOrder": 482,
+      "details": {
+        "xCoord": -62,
+        "yCoord": -37,
+        "zoneCode": "O",
+        "shootingPlayerId": 8480028,
+        "goalieInNetId": 8474593,
+        "eventOwnerTeamId": 20,
+        "awaySOG": 20,
+        "homeSOG": 17
+      }
+    },
+    {
+      "eventId": 31,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "13:55",
+      "timeRemaining": "06:05",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 516,
+      "typeDescKey": "stoppage",
+      "sortOrder": 483,
+      "details": {
+        "reason": "goalie-stopped-after-sog"
+      }
+    },
+    {
+      "eventId": 754,
+      "periodDescriptor": {
+        "number": 2,
+        "periodType": "REG",
+        "maxRegulationPeriods": 3
+      },
+      "timeInPeriod": "13:55",
+      "timeRemaining": "06:05",
+      "situationCode": "1551",
+      "homeTeamDefendingSide": "left",
+      "typeCode": 502,
+      "typeDescKey": "faceoff",
+      "sortOrder": 484,
+      "details": {
+        "eventOwnerTeamId": 13,
+        "losingPlayerId": 8480028,
+        "winningPlayerId": 8477409,
+        "xCoord": -69,
+        "yCoord": -22,
+        "zoneCode": "D"
       }
     }
   ],
@@ -4848,7 +5528,7 @@
             "sweaterNumber": 86,
             "positionCode": "L",
             "headshot": "https://assets.nhle.com/mugs/nhl/20262027/CGY/8480797.png",
-            "totalSOI": 518
+            "totalSOI": 563
           },
           {
             "playerId": 8480028,
@@ -4858,7 +5538,7 @@
             "sweaterNumber": 16,
             "positionCode": "C",
             "headshot": "https://assets.nhle.com/mugs/nhl/20262027/CGY/8480028.png",
-            "totalSOI": 505
+            "totalSOI": 540
           },
           {
             "playerId": 8482679,
@@ -4868,29 +5548,29 @@
             "sweaterNumber": 27,
             "positionCode": "R",
             "headshot": "https://assets.nhle.com/mugs/nhl/20262027/CGY/8482679.png",
-            "totalSOI": 487
+            "totalSOI": 521
           }
         ],
         "defensemen": [
           {
-            "playerId": 8478136,
+            "playerId": 8477971,
             "name": {
-              "default": "J. Middleton"
+              "default": "A. Englund"
             },
-            "sweaterNumber": 55,
+            "sweaterNumber": 8,
             "positionCode": "D",
-            "headshot": "https://assets.nhle.com/mugs/nhl/20262027/CGY/8478136.png",
-            "totalSOI": 516
+            "headshot": "https://assets.nhle.com/mugs/nhl/20262027/CGY/8477971.png",
+            "totalSOI": 580
           },
           {
-            "playerId": 8480727,
+            "playerId": 8481167,
             "name": {
-              "default": "Z. Whitecloud"
+              "default": "B. Pachal"
             },
-            "sweaterNumber": 28,
+            "sweaterNumber": 94,
             "positionCode": "D",
-            "headshot": "https://assets.nhle.com/mugs/nhl/20262027/CGY/8480727.png",
-            "totalSOI": 602
+            "headshot": "https://assets.nhle.com/mugs/nhl/20262027/CGY/8481167.png",
+            "totalSOI": 506
           }
         ],
         "goalies": [
@@ -4902,64 +5582,77 @@
             "sweaterNumber": 32,
             "positionCode": "G",
             "headshot": "https://assets.nhle.com/mugs/nhl/20262027/CGY/8481692.png",
-            "totalSOI": 668
+            "totalSOI": 818
           }
         ],
-        "penaltyBox": []
+        "penaltyBox": [
+          {
+            "playerId": 8483495,
+            "name": {
+              "default": "S. Nemec",
+              "cs": "Š. Nemec",
+              "sk": "Š. Nemec"
+            },
+            "sweaterNumber": 71,
+            "positionCode": "D",
+            "headshot": "https://assets.nhle.com/mugs/nhl/20262027/CGY/8483495.png",
+            "secondsRemaining": 208
+          }
+        ]
       },
       "homeTeam": {
         "forwards": [
           {
-            "playerId": 8477493,
+            "playerId": 8477935,
             "name": {
-              "default": "A. Barkov"
+              "default": "S. Bennett"
             },
-            "sweaterNumber": 16,
+            "sweaterNumber": 9,
             "positionCode": "C",
-            "headshot": "https://assets.nhle.com/mugs/nhl/20262027/FLA/8477493.png",
-            "totalSOI": 495
+            "headshot": "https://assets.nhle.com/mugs/nhl/20262027/FLA/8477935.png",
+            "totalSOI": 502
           },
           {
-            "playerId": 8477933,
+            "playerId": 8477409,
             "name": {
-              "default": "S. Reinhart"
+              "default": "C. Verhaeghe"
             },
-            "sweaterNumber": 13,
+            "sweaterNumber": 23,
             "positionCode": "C",
-            "headshot": "https://assets.nhle.com/mugs/nhl/20262027/FLA/8477933.png",
-            "totalSOI": 536
+            "headshot": "https://assets.nhle.com/mugs/nhl/20262027/FLA/8477409.png",
+            "totalSOI": 479
           },
           {
-            "playerId": 8480801,
+            "playerId": 8479314,
             "name": {
-              "default": "B. Tkachuk"
+              "default": "M. Tkachuk"
             },
-            "sweaterNumber": 8,
+            "sweaterNumber": 19,
             "positionCode": "L",
-            "headshot": "https://assets.nhle.com/mugs/nhl/20262027/FLA/8480801.png",
-            "totalSOI": 403
+            "headshot": "https://assets.nhle.com/mugs/nhl/20262027/FLA/8479314.png",
+            "totalSOI": 426
           }
         ],
         "defensemen": [
           {
-            "playerId": 8484304,
+            "playerId": 8477932,
             "name": {
-              "default": "U. Balinskis"
+              "default": "A. Ekblad"
             },
-            "sweaterNumber": 26,
+            "sweaterNumber": 5,
             "positionCode": "D",
-            "headshot": "https://assets.nhle.com/mugs/nhl/20262027/FLA/8484304.png",
-            "totalSOI": 479
+            "headshot": "https://assets.nhle.com/mugs/nhl/20262027/FLA/8477932.png",
+            "totalSOI": 761
           },
           {
-            "playerId": 8475179,
+            "playerId": 8478055,
             "name": {
-              "default": "D. Kulikov"
+              "default": "G. Forsling"
             },
-            "sweaterNumber": 7,
+            "sweaterNumber": 42,
             "positionCode": "D",
-            "headshot": "https://assets.nhle.com/mugs/nhl/20262027/FLA/8475179.png",
-            "totalSOI": 464
+            "headshot": "https://assets.nhle.com/mugs/nhl/20262027/FLA/8478055.png",
+            "totalSOI": 739
           }
         ],
         "goalies": [
@@ -4975,10 +5668,21 @@
             "sweaterNumber": 25,
             "positionCode": "G",
             "headshot": "https://assets.nhle.com/mugs/nhl/20262027/FLA/8474593.png",
-            "totalSOI": 1868
+            "totalSOI": 2018
           }
         ],
-        "penaltyBox": []
+        "penaltyBox": [
+          {
+            "playerId": 8482113,
+            "name": {
+              "default": "A. Lundell"
+            },
+            "sweaterNumber": 15,
+            "positionCode": "C",
+            "headshot": "https://assets.nhle.com/mugs/nhl/20262027/FLA/8482113.png",
+            "secondsRemaining": 208
+          }
+        ]
       }
     }
   }
