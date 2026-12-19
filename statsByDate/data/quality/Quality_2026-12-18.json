@@ -1,28 +1,39 @@
 {
   "schemaVersion": 1,
   "date": "2026-12-18",
-  "generatedAt": "2026-12-19T05:51:10.910325+00:00",
+  "generatedAt": "2026-12-19T06:01:28.052314+00:00",
   "summary": {
-    "INCOMPLETE": 2,
-    "COMPLETE": 16
+    "COMPLETE": 17,
+    "INCOMPLETE": 1
   },
   "games": [
     {
       "gameId": "1029521",
       "league": "AHL",
       "gameDate": "2026-12-18",
-      "gameStatus": "LIVE",
-      "qualityStatus": "INCOMPLETE",
+      "gameStatus": "FINAL",
+      "qualityStatus": "COMPLETE",
       "checks": {
-        "final": "FAIL"
+        "final": "PASS",
+        "ahlSnapshot": "PASS",
+        "rawIdentity": "PASS",
+        "rawFinal": "PASS",
+        "rawScore": "PASS",
+        "score": "PASS",
+        "goalEvents": "PASS",
+        "duplicateGoals": "PASS",
+        "goalTimes": "PASS",
+        "goalIdentities": "PASS",
+        "playerStats": "PASS",
+        "individualScoring": "PASS",
+        "goalies": "PASS",
+        "shootout": "PASS",
+        "goalVideos": "NA",
+        "recap": "NA",
+        "condensed": "NA"
       },
-      "reasons": [
-        "GAME_NOT_FINAL"
-      ],
-      "requiredActions": [
-        "FETCH_MATCH_DATA",
-        "FETCH_SCHEDULE"
-      ],
+      "reasons": [],
+      "requiredActions": [],
       "details": {}
     },
     {
@@ -524,28 +535,20 @@
         "goalies": "PASS",
         "shootout": "PASS",
         "shootoutLanding": "NA",
-        "goalVideos": "FAIL",
+        "goalVideos": "PASS",
         "recap": "FAIL",
         "condensed": "FAIL"
       },
       "reasons": [
-        "MISSING_GOAL_VIDEOS",
         "MISSING_RECAP",
         "MISSING_CONDENSED"
       ],
       "requiredActions": [
         "FETCH_CONDENSED",
-        "FETCH_GOAL_VIDEOS",
         "FETCH_RECAP"
       ],
       "details": {
-        "missingGoalVideos": [
-          {
-            "period": "4",
-            "time": "02:41",
-            "scorerId": "8478445"
-          }
-        ]
+        "missingGoalVideos": []
       }
     }
   ]
