@@ -1,5 +1,4 @@
 name: DeployPagesOnly
-
 on:
   workflow_dispatch:
   workflow_call:
@@ -9,23 +8,19 @@ on:
         required: false
         type: string
         default: ''
-
 permissions:
   contents: read
   pages: write
   id-token: write
-
 jobs:
   deploy:
     runs-on: ubuntu-latest
-
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
         with:
           ref: ${{ inputs.published_sha || 'main' }}
           persist-credentials: false
-
       - name: Verify exact publication commit
         if: inputs.published_sha != ''
         shell: bash
@@ -39,70 +34,15 @@ jobs:
             exit 1
           fi
           echo "Verified Pages source commit: $ACTUAL_SHA"
-
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
-
       - name: Prepare Pages artifact
         shell: bash
-        run: |
-          mkdir -p _site
-          cp SeriesAndTeams.html _site/SeriesAndTeams.html
-
-          if [[ -f index.html ]]; then
-            cp index.html _site/index.html
-          fi
-
-          if [[ -d icons ]]; then
-            mkdir -p _site/icons
-            cp -R icons/. _site/icons/
-          fi
-
-          if [[ -d logos ]]; then
-            mkdir -p _site/logos
-            cp -R logos/. _site/logos/
-          fi
-
-          if [[ -f LocalSports.html ]]; then
-            cp LocalSports.html _site/LocalSports.html
-          fi
-
-      - name: Include StatsByDate in Pages
-        shell: bash
-        run: |
-          set -e
-
-          mkdir -p _site/statsByDate/data
-
-          cp StatsByDate.html _site/StatsByDate.html
-
-          for folder in games playerstats players ep raw/games recaps; do
-            if [ -d "statsByDate/data/$folder" ]; then
-              mkdir -p "_site/statsByDate/data/$folder"
-              cp -R "statsByDate/data/$folder/." \
-                    "_site/statsByDate/data/$folder/"
-            fi
-          done
-
-          if [[ -f statsByDate/data/updateSchedule.json ]]; then
-            cp statsByDate/data/updateSchedule.json _site/statsByDate/data/updateSchedule.json
-          fi
-
-          mkdir -p _site/highlights
-          for file in NHL_Teams.txt AHL_Teams.txt; do
-            if [ -f "highlights/$file" ]; then
-              cp "highlights/$file" "_site/highlights/$file"
-            fi
-          done
-
-          echo "StatsByDate publication contents:"
-          find _site/statsByDate -type f | sort
-
+        run: bash scripts/build_site.sh
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:
           path: _site
-
   publish:
     needs: deploy
     runs-on: ubuntu-latest

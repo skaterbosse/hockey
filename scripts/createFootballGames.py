@@ -361,6 +361,11 @@ def is_bye_team_name(value: str) -> bool:
     return normalize_name(value).replace(" ", "") == "ståöver"
 
 
+def is_futsal_series(name: object) -> bool:
+    """Identifiera futsal via serienamn, inte via arenans typ."""
+    return bool(re.search(r"futsal|\bSFL\b|\bRFL\b", str(name or ""), re.IGNORECASE))
+
+
 def should_skip_game(game: dict) -> Tuple[bool, str]:
     location = clean_space(game.get("location", ""))
     game_date, game_time = parse_game_datetime(safe_text(game.get("date")))
@@ -731,6 +736,7 @@ def process(input_games: Path, input_klusters: Path, output_games: Path, error_f
     output_games.parent.mkdir(parents=True, exist_ok=True)
     error_file.parent.mkdir(parents=True, exist_ok=True)
 
+    futsal_skipped = 0
     total_games = 0
     mapped_safe = 0
     mapped_unsafe = 0
@@ -756,6 +762,10 @@ def process(input_games: Path, input_klusters: Path, output_games: Path, error_f
                 for competition in iter_competitions(obj):
                     for game in competition.get("games", []):
                         if not isinstance(game, dict):
+                            continue
+
+                        if is_futsal_series(competition.get("name")):
+                            futsal_skipped += 1
                             continue
 
                         skip_game, skip_reason = should_skip_game(game)
@@ -813,6 +823,7 @@ def process(input_games: Path, input_klusters: Path, output_games: Path, error_f
 
     print(f"Skapade {output_games}", file=sys.stderr)
     print(f"Skapade {error_file}", file=sys.stderr)
+    print(f"Futsalmatchposter filtrerade före deduplicering: {futsal_skipped}", file=sys.stderr)
     print(f"Antal matcher före deduplicering: {total_games}", file=sys.stderr)
     print(f"Antal duplikat borttagna: {duplicate_games}", file=sys.stderr)
     print(f"Antal matcher efter deduplicering: {len(output_rows_by_match_id)}", file=sys.stderr)

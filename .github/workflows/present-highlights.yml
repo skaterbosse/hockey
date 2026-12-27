@@ -1,5 +1,4 @@
 name: PresentHighlights
-
 on:
   workflow_dispatch:
     inputs:
@@ -9,16 +8,12 @@ on:
         default: false
         type: boolean
   schedule:
-    # Var 15:e minut 04–09
     - cron: "*/15 4-9 * * *"
       timezone: 'Europe/Stockholm'
-    # Var 30:e minut 19–23
     - cron: "*/30 19-23 * * *"
       timezone: 'Europe/Stockholm'
-    # En gång per timme (övriga tider)
     - cron: "0 0-3,10-18 * * *"
       timezone: 'Europe/Stockholm'
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -28,29 +23,23 @@ jobs:
       contents: write
       pages: write
       id-token: write
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.x'
-
       - name: Install Playwright
         run: |
           npm install playwright
           npx playwright install --with-deps chromium
-
       - name: Install jq
         run: sudo apt-get update && sudo apt-get install -y jq
-
       - name: Make scripts executable
         run: chmod +x scripts/*.sh scripts/showHighlights.py
-
       - name: Capture previous HTML hash
         id: before
         shell: bash
@@ -62,7 +51,6 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"
             echo "sha=" >> "$GITHUB_OUTPUT"
           fi
-
       - name: Generate highlights HTML
         shell: bash
         run: |
@@ -71,7 +59,6 @@ jobs:
             EXTRA_ARGS="-fo"
           fi
           python3 scripts/showHighlights.py -l ./highlights/Leagues.txt -sd ./scripts -ld ./logos -od ./highlights/output -oh highlights.html -dbg $EXTRA_ARGS
-
       - name: Decide whether HTML changed
         id: decide
         shell: bash
@@ -81,105 +68,40 @@ jobs:
             echo "No HTML file generated. Exiting without commit."
             exit 0
           fi
-
           AFTER_SHA="$(sha256sum highlights.html | awk '{print $1}')"
           BEFORE_SHA="${{ steps.before.outputs.sha }}"
           BEFORE_EXISTS="${{ steps.before.outputs.exists }}"
-
           if [[ "$BEFORE_EXISTS" == "true" && "$BEFORE_SHA" == "$AFTER_SHA" ]]; then
             echo "html_changed=false" >> "$GITHUB_OUTPUT"
             echo "HTML unchanged. Exiting without commit."
             exit 0
           fi
-
           echo "html_changed=true" >> "$GITHUB_OUTPUT"
-
       - name: Configure GitHub Pages
         if: steps.decide.outputs.html_changed == 'true'
         uses: actions/configure-pages@v5
-
       - name: Prepare Pages artifact
         if: steps.decide.outputs.html_changed == 'true'
         shell: bash
-        run: |
-          mkdir -p _site
-          cp highlights.html _site/highlights.html
-
-          if [[ -f index.html ]]; then
-            cp index.html _site/index.html
-          fi
-
-          if [[ -d icons ]]; then
-            mkdir -p _site/icons
-            cp -R icons/. _site/icons/
-          fi
-
-          if [[ -d logos ]]; then
-            cp -R logos _site/logos
-          fi
-
-          if [[ -f SeriesAndTeams.html ]]; then
-            cp SeriesAndTeams.html _site/SeriesAndTeams.html
-          fi
-
-          if [[ -f LocalSports.html ]]; then
-            cp LocalSports.html _site/LocalSports.html
-          fi
-
-          if [[ -f OS_Milano_2026_TV-tider.html ]]; then
-            cp OS_Milano_2026_TV-tider.html _site/OS_Milano_2026_TV-tider.html
-          fi
-
-      - name: Include StatsByDate in Pages
-        shell: bash
-        run: |
-          set -e
-
-          mkdir -p _site/statsByDate/data
-
-          cp StatsByDate.html _site/StatsByDate.html
-
-          for folder in games playerstats players ep raw/games; do
-            if [ -d "statsByDate/data/$folder" ]; then
-              mkdir -p "_site/statsByDate/data/$folder"
-              cp -R "statsByDate/data/$folder/." \
-                    "_site/statsByDate/data/$folder/"
-            fi
-          done
-
-          mkdir -p _site/highlights
-          for file in NHL_Teams.txt AHL_Teams.txt; do
-            if [ -f "highlights/$file" ]; then
-              cp "highlights/$file" "_site/highlights/$file"
-            fi
-          done
-
-          echo "StatsByDate publication contents:"
-          find _site/statsByDate -type f | sort
-
+        run: bash scripts/build_site.sh
       - name: Upload Pages artifact
         if: steps.decide.outputs.html_changed == 'true'
         uses: actions/upload-pages-artifact@v4
         with:
           path: _site
-
       - name: Commit and push generated files
         if: steps.decide.outputs.html_changed == 'true'
         shell: bash
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
           git add -A
-
           if git diff --cached --quiet; then
             echo "No staged changes to commit."
             exit 0
           fi
-
           git commit -m "Update highlights"
           git push
-
   deploy:
     if: needs.build.outputs.html_changed == 'true'
     needs: build

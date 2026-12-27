@@ -336,6 +336,7 @@ def load_create_football_games_module():
         "iter_json_objects",
         "iter_competitions",
         "should_skip_game",
+        "is_futsal_series",
         "map_game_to_cluster",
         "game_to_output_row",
         "write_error",
@@ -526,6 +527,7 @@ def generate_new_csv_rows(
 
     error_file.parent.mkdir(parents=True, exist_ok=True)
 
+    futsal_skipped = 0
     total_games = 0
     mapped_safe = 0
     mapped_unsafe = 0
@@ -570,6 +572,10 @@ def generate_new_csv_rows(
 
                         for game in games:
                             if not isinstance(game, dict):
+                                continue
+
+                            if cfg.is_futsal_series(competition.get("name")):
+                                futsal_skipped += 1
                                 continue
 
                             skip_game, skip_reason = cfg.should_skip_game(game)
@@ -631,6 +637,7 @@ def generate_new_csv_rows(
 
     stats = {
         "fetched_calls": fetched_calls,
+        "futsal_skipped": futsal_skipped,
         "total_games_before_dedupe": total_games,
         "duplicate_games": duplicate_games,
         "new_games_after_dedupe": len(csv_rows),
@@ -1081,6 +1088,10 @@ def run_update_csv(args: argparse.Namespace, cfg, get_module=None, csv_module=No
     debug_print(args.dbg, f"Output CSV: {output_csv}")
 
     header, existing_rows = read_existing_csv(input_csv)
+    series_index = header.index("SerieNamn")
+    before_filter = len(existing_rows)
+    existing_rows = [row for row in existing_rows if not cfg.is_futsal_series(row[series_index])]
+    existing_futsal_removed = before_filter - len(existing_rows)
 
     moved_to_old = 0
     removed_for_old = 0
@@ -1131,6 +1142,8 @@ def run_update_csv(args: argparse.Namespace, cfg, get_module=None, csv_module=No
     print(f"Skapade {error_file}", file=sys.stderr)
     if args.umf:
         print(f"Skapade {args.umf}", file=sys.stderr)
+    print(f"Futsalmatchposter filtrerade före deduplicering: {new_stats['futsal_skipped']}", file=sys.stderr)
+    print(f"Befintliga futsalrader borttagna från current: {existing_futsal_removed}", file=sys.stderr)
     print(f"Antal API-anrop: {new_stats['fetched_calls']}", file=sys.stderr)
     print(f"Nya matcher före deduplicering: {new_stats['total_games_before_dedupe']}", file=sys.stderr)
     print(f"Nya duplikat borttagna: {new_stats['duplicate_games']}", file=sys.stderr)

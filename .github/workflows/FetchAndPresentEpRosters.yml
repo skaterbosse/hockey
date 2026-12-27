@@ -1,39 +1,31 @@
 name: FetchAndPresentEpRosters
-
 permissions:
   contents: write
   pages: write
   id-token: write
-
 on:
   workflow_dispatch:
-
 concurrency:
   group: fetch-and-present-ep-rosters
   cancel-in-progress: false
-
 jobs:
   fetch-and-present:
     runs-on: ubuntu-latest
-
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
-
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
           python-version: "3.11"
-
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           if [ -f requirements.txt ]; then
             pip install -r requirements.txt
           fi
-
       - name: Run getTeamRosters
         run: |
           export TZ=Europe/Stockholm
@@ -41,7 +33,6 @@ jobs:
             -tf ./ep_rosters/lag_2026_2027.txt \
             -od ./ep_rosters/output \
             -s 2026-2027
-
       - name: Run makeTeamCatalog
         run: |
           export TZ=Europe/Stockholm
@@ -54,83 +45,27 @@ jobs:
             -lp ./logos/ \
             -lp_script ./logos \
             -hs "2026-04-11 01:00"
-
       - name: Commit and push generated files
         shell: bash
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
           git add ./SeriesAndTeams.html ./ep_rosters/output
-
           if git diff --cached --quiet; then
             echo "No changes to commit."
             exit 0
           fi
-
           git commit -m "Update EP rosters and catalog"
-
-          # 🔥 force push istället för rebase
-          git push origin HEAD:"${GITHUB_REF_NAME}" --force
-
+          git push origin HEAD:"${GITHUB_REF_NAME}"
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
-
       - name: Prepare Pages artifact
         shell: bash
-        run: |
-          mkdir -p _site
-          cp SeriesAndTeams.html _site/SeriesAndTeams.html
-
-          if [[ -f index.html ]]; then
-            cp index.html _site/index.html
-          fi
-
-          if [[ -d logos ]]; then
-            cp -R logos _site/logos
-          fi
-
-          if [[ -d icons ]]; then
-            mkdir -p _site/icons
-            cp -R icons/. _site/icons/
-          fi
-
-          if [[ -f LocalSports.html ]]; then
-            cp LocalSports.html _site/LocalSports.html
-          fi
-
-      - name: Include StatsByDate in Pages
-        shell: bash
-        run: |
-          set -e
-
-          mkdir -p _site/statsByDate/data
-
-          cp StatsByDate.html _site/StatsByDate.html
-
-          for folder in games playerstats players ep raw/games; do
-            if [ -d "statsByDate/data/$folder" ]; then
-              mkdir -p "_site/statsByDate/data/$folder"
-              cp -R "statsByDate/data/$folder/." \
-                    "_site/statsByDate/data/$folder/"
-            fi
-          done
-
-          mkdir -p _site/highlights
-          for file in NHL_Teams.txt AHL_Teams.txt; do
-            if [ -f "highlights/$file" ]; then
-              cp "highlights/$file" "_site/highlights/$file"
-            fi
-          done
-
-          echo "StatsByDate publication contents:"
-          find _site/statsByDate -type f | sort
-
+        run: bash scripts/build_site.sh
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:
           path: _site
-
   deploy:
     needs: fetch-and-present
     runs-on: ubuntu-latest
