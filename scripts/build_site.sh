@@ -14,6 +14,7 @@ required=(
   data/FootballClustersEnhanced.csv
   data/FootballSeriesRanking.csv
   data/hockey_games.csv
+  data/HockeySeriesCatalog.csv
   scripts/Arenas.csv
   scripts/Clubs.txt
 )

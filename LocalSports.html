@@ -948,7 +948,13 @@ body.map-view .group-slot{
 .settings-card{min-width:0;}
 .settings-card .settings-select{display:block;min-width:0;}
 .settings-card .settings-label[for]{white-space:normal;}
+.hockey-series-tree{max-height:min(420px,45vh);}
 .hockey-series-tree details{margin:5px 0;}
+.hockey-series-tree .hockey-series-children{padding-left:9px;}
+.hockey-series-tree summary input{margin:0 4px 0 1px;vertical-align:middle;}
+.hockey-series-tree .hockey-series-count{font-size:.87em;font-weight:500;white-space:nowrap;}
+.hockey-series-tree label{margin:3px 0;}
+.hockey-series-tree .hockey-series-warning{padding:4px 0 8px;color:#e3c46b;font-size:.9em;}
 .hockey-series-tree summary{cursor:pointer;font-weight:700;overflow-wrap:anywhere;}
 .hockey-series-tree label{display:flex;align-items:flex-start;gap:4px;padding-left:9px;white-space:normal;font-weight:600;}
 .hockey-series-tree input{flex:0 0 auto;margin-top:3px;}
@@ -1123,6 +1129,8 @@ body.map-view #matchList{display:none !important;}
 const DATA_URL = "./data/football_games.csv";
 const CLUSTER_URL = "./data/FootballClustersEnhanced.csv";
 const SERIES_RANKING_URL = "./data/FootballSeriesRanking.csv";
+const HOCKEY_SERIES_CATALOG_URL = "./data/HockeySeriesCatalog.csv";
+const SETTINGS_HOCKEY_TREE_KEY = "localsport_hockey_series_tree_v2";
 const HOCKEY_DATA_URL = "./data/hockey_games.csv";
 const HOCKEY_ARENAS_URL = "./scripts/Arenas.csv";
 const HOCKEY_CLUBS_URL = "./scripts/Clubs.txt";
@@ -1134,6 +1142,10 @@ let sportMode = localStorage.getItem(SETTINGS_SPORT_KEY) || "hockey";
 if(!Object.hasOwn(SPORT_LABEL, sportMode)) sportMode = "hockey";
 let teamSearch = "";
 let hockeySeriesFilterOff = new Set();
+let hockeySeriesEntries = new Map();
+let hockeySeriesRules = new Map();
+let hockeyRawSeries = [];
+let hockeyCatalogError = "";
 let hockeySeriesExpanded = new Set();
 let hockeyArenaLocations = [];
 let loadErrors = {};
@@ -1692,7 +1704,10 @@ async function loadSeriesRanking(){
 }
 
 function getSeriesRanking(game){
-  if(game.sport === "hockey") return hockeyRanking(game);
+  if(game.sport === "hockey"){
+    const entry=hockeySeriesEntries.get(seriesKey(game));
+    return entry ? {rank:entry.rank,category:entry.scope,gender:entry.gender,level:entry.level} : hockeyRanking(game);
+  }
   return seriesRanking.get(seriesRankKey(game)) ||
          seriesRankingByName.get(game.series) ||
          { rank: 0, category: "", gender: "", level: "" };
@@ -1940,19 +1955,19 @@ function hockeyRanking(game){
   const mensLeague = /\bshl\b|hockeyallsvenskan|hockeyettan|alltrean|hockey(?:tvåan|trean|fyran|femman)/.test(name);
   if(!age && !female && (mensLeague || /\bchl\b|champions hockey league/.test(name))) male=true;
   const mixed = /\bmix(?:ad|at|lag)?\b|\b[pf]\s*\/\s*[pf]\b/.test(name) || (female && male);
-  const sex = mixed ? 0 : male ? 3 : female ? 2 : 1;
+  const sex = mixed ? 0 : female ? 2 : 3;
   let ageRank=0, gender="Ej angivet", level="";
   if(recreation){
     ageRank=1; gender="Rekreation/veteran";
   } else if(age){
     ageRank=10+4*age+sex;
-    gender="U"+age+" "+(mixed ? "mix" : male ? "pojk" : female ? "flick" : "ej angivet");
+    gender="U"+age+" "+(mixed ? "mix" : female ? "flick" : "pojk");
   } else if(/\b(?:pojk(?:ar|e)?|flick(?:or|a)?|tjejer|ungdom|junior|tv[- ]?pucken)\b/.test(name)){
     ageRank=5+sex;
-    gender="Ungdom "+(mixed ? "mix" : male ? "pojk" : female ? "flick" : "ej angivet");
+    gender="Ungdom "+(mixed ? "mix" : female ? "flick" : "pojk");
   } else if(male || female || /\bsenior\b/.test(name)){
-    ageRank=male && !mixed ? 200 : female && !mixed ? 199 : 198;
-    gender=male && !mixed ? "Senior herr" : female && !mixed ? "Senior dam" : "Senior – ej angivet";
+    ageRank=mixed ? 198 : female ? 199 : 200;
+    gender=mixed ? "Senior mix" : female ? "Senior dam" : "Senior herr";
   }
   // League/division as the tiebreaker INSIDE scope and age/gender.
   let league=30;
@@ -1973,92 +1988,300 @@ function hockeyRanking(game){
   return {rank:scope*1000000+ageRank*100+league, category, gender, level};
 }
 
-function loadHockeySeriesSettings(){
+const HOCKEY_DISTRICTS = [
+  ["Region Norr",["Jämtland-Härjedalens","Medelpads","Norrbottens","Västerbottens","Ångermanlands"]],
+  ["Region Syd",["Blekinge","Bohuslän Dals","Göteborgs","Skånes","Smålands","Västergötlands","Östergötlands"]],
+  ["Region Väst",["Dalarnas","Gästriklands","Hälsinglands","Värmlands","Västmanlands","Örebro läns"]],
+  ["Region Öst",["Gotlands","Stockholms","Södermanlands","Upplands"]]
+];
+const HOCKEY_REGION_UNKNOWN = "Regionöverskridande / ej fastställd region";
+const HOCKEY_SCOPE_ORDER = ["Internationell","Nationell","Regional","Distrikt","Oklassificerat"];
+function hockeyDistrict(host){
+  const n=String(host || "").trim().toLocaleLowerCase("sv").replace("dalanas","dalarnas");
+  for(const [region,districts] of HOCKEY_DISTRICTS){
+    for(const prefix of districts){
+      const district=prefix+" Ishockeyförbund";
+      if(n===district.toLocaleLowerCase("sv")) return {region,district};
+    }
+  }
+  return null;
+}
+function hockeyRegion(host){
+  const n=String(host || "").trim().toLocaleLowerCase("sv");
+  return HOCKEY_DISTRICTS.find(([r])=>r.toLocaleLowerCase("sv")===n)?.[0] ||
+    hockeyDistrict(host)?.region || "";
+}
+function catalogueAgeRank(group,fallback){
+  if(group==="Senior herr") return 200;
+  if(group==="Senior dam") return 199;
+  if(group==="Senior – ej angivet" || group==="Senior mix") return 198;
+  if(group==="Rekreation") return 0;
+  if(group==="Övrigt") return 1;
+  const sexRank=sex=>({"pojk":3,"flick":2,"ej angivet":1,"mix":0})[sex];
+  const youth=/^U(\d{1,2}) (pojk|flick|ej angivet|mix)$/.exec(group);
+  if(youth) return 10+4*Number(youth[1])+sexRank(youth[2]);
+  const unknownAge=/^Ungdom (pojk|flick|ej angivet|mix)$/.exec(group);
+  if(unknownAge) return 5+sexRank(unknownAge[1]);
+  return fallback;
+}
+function catalogueDefaultGender(group,game){
+  const age=/^U(\d{1,2}) ej angivet$/.exec(group);
+  if(age) return "U"+age[1]+" pojk";
+  if(group==="Ungdom ej angivet") return "Ungdom pojk";
+  if(group==="Senior – ej angivet"){
+    return hockeyRanking(game).gender==="Senior mix" ? "Senior mix" : "Senior herr";
+  }
+  return group;
+}
+function hockeySeriesPath(entry){
+  if(entry.scope==="Regional" || entry.scope==="Distrikt"){
+    return ["Regional",entry.region || HOCKEY_REGION_UNKNOWN,
+      entry.scope==="Regional" ? "Regionala serier" : entry.district || "Gemensamma distriktsserier",
+      entry.gender];
+  }
+  return [entry.scope,entry.gender];
+}
+function fallbackHockeySeries(game){
+  const base=hockeyRanking(game);
+  let scope=base.category==="Övrigt" ? "Oklassificerat" : base.category;
+  const host=game.adminHost || "";
+  const d=hockeyDistrict(host) || hockeyDistrict(String(game.series || "").split(",").at(-1));
+  let region=hockeyRegion(host) || d?.region || "";
+  let district=d?.district || "";
+  const name=String(game.series || "");
+  const nationalTVP=/tv[- ]?pucken/i.test(name) && !/förberedande/i.test(name);
+  // District selections have a regional priority, including when the district
+  // itself is the reported organiser. The national TV-pucken is the exception.
+  const representative=/distriktslag|tvp förberedande/i.test(name) ||
+    [game.homeClubs,game.awayClubs,game.homeName,game.awayName].some(value=>
+      String(value || "").split(",").some(club=>
+        /^(?:Blekinge|Bohuslän\/Dal|Dalarna|Gotland|Gästrikland|Göteborg|Hälsingland|Jämtland\/Härjedalen|Medelpad|Norrbotten|Skåne|Småland|Stockholm|Södermanland|Uppland|Värmland|Västerbotten|Västergötland|Västmanland|Ångermanland|Örebro län|Östergötland)(?: (?:P|F|Blå|Gul|Vit|TV-puck.*|Team \d+.*))?$/i.test(club.trim())));
+  if(representative && !nationalTVP && scope!=="Internationell"){scope="Regional";district="";}
+  else if(d && scope==="Oklassificerat") scope="Distrikt";
+  if(!region && (scope==="Regional" || scope==="Distrikt")){
+    const match=/\b(?:region(?:al)?\s+)(norr|norra|syd|södra|väst|västra|öst|östra)\b/i.exec(name);
+    if(match) region={"norr":"Region Norr","norra":"Region Norr","syd":"Region Syd","södra":"Region Syd","väst":"Region Väst","västra":"Region Väst","öst":"Region Öst","östra":"Region Öst"}[match[1].toLowerCase()];
+  }
+  let gender=base.gender,ageRank=Math.floor((base.rank%1000000)/100);
+  if(gender==="Rekreation/veteran"){gender="Rekreation";ageRank=0;}
+  else if(gender==="Ej angivet"){gender="Övrigt";ageRank=1;}
+  const priority=4-HOCKEY_SCOPE_ORDER.indexOf(scope);
+  const entry={key:seriesKey(game),name:name || "Okänd serie",url:game.seriesUrl || "",host,
+    scope,region,district,gender,ageRank,rank:priority*1000000+ageRank*100+base.rank%100,
+    level:base.level};
+  entry.path=hockeySeriesPath(entry);
+  return entry;
+}
+async function loadHockeySeriesCatalog(){
+  hockeySeriesEntries=new Map();
+  hockeyCatalogError="";
   try{
-    const saved = JSON.parse(localStorage.getItem(SETTINGS_HOCKEY_SERIES_KEY) || "[]");
-    const previous = new Set(Array.isArray(saved) ? saved : []);
-    hockeySeriesFilterOff = new Set(previous);
-    // Migrate old test-version settings based on a single URL to all matching groups.
-    // Preserve new per-group settings and any inactive season groups.
-    for(const game of allGames){
-      if(game.sport !== "hockey") continue;
-      const legacy = game.seriesUrl || game.series || "Okänd serie";
-      if(previous.has(legacy)){
-        hockeySeriesFilterOff.add(seriesKey(game));
-        hockeySeriesFilterOff.delete(legacy);
+    const rows=await csvFile(HOCKEY_SERIES_CATALOG_URL,["SerieId","SerieLink","SerieName","AdminHost",
+      "Scope","Region","District","AgeGroup","AgeRank","Rank","Level"]);
+    for(const row of rows){
+      if(!row.SerieName || !HOCKEY_SCOPE_ORDER.includes(row.Scope) ||
+        !Number.isFinite(Number(row.AgeRank)) || !Number.isFinite(Number(row.Rank))) continue;
+      const game={sport:"hockey",series:row.SerieName,seriesUrl:row.SerieLink,adminHost:row.AdminHost};
+      const gender=catalogueDefaultGender(row.AgeGroup,game);
+      const ageRank=catalogueAgeRank(gender,Number(row.AgeRank));
+      const fromMarker=String(row.Classification || "").match(/(?:^|; )V7\.1 tidigare åldersgrupp: ([^;]+)/)?.[1];
+      const previousGender=gender!==row.AgeGroup ? row.AgeGroup :
+        fromMarker && catalogueDefaultGender(fromMarker,game)===gender ? fromMarker : "";
+      const priority=4-HOCKEY_SCOPE_ORDER.indexOf(row.Scope);
+      const entry={key:seriesKey(game),name:row.SerieName,url:row.SerieLink,host:row.AdminHost,
+        scope:row.Scope,region:row.Region,district:row.District,gender,previousGender,
+        ageRank,rank:priority*1000000+ageRank*100+Number(row.Rank)%100,level:row.Level};
+      entry.path=hockeySeriesPath(entry);
+      if(!entry.url && entry.host) entry.legacyKey=seriesKey({...game,adminHost:""});
+      hockeySeriesEntries.set(entry.key,entry);
+    }
+    if(!hockeySeriesEntries.size) throw new Error("Serieregistret är tomt");
+  } catch(err){
+    hockeyCatalogError="Serieregistret kunde inte läsas. Visar serier i aktuell matchfil.";
+    console.warn("[LocalSport]",hockeyCatalogError,err);
+  }
+  // Also include series seen in the raw match file, including games without arena coordinates.
+  // Catalogue entries without an ID or organiser can adopt the organiser of a current match.
+  for(const game of hockeyRawSeries){
+    const key=seriesKey(game);
+    if(hockeySeriesEntries.has(key)) continue;
+    const oldKey=seriesKey({...game,adminHost:""});
+    const old=!game.seriesUrl && hockeySeriesEntries.get(oldKey);
+    if(old && !old.host){
+      hockeySeriesEntries.delete(oldKey);
+      hockeySeriesEntries.set(key,{...old,key,host:game.adminHost,legacyKey:oldKey});
+    } else hockeySeriesEntries.set(key,fallbackHockeySeries(game));
+  }
+  console.info("[LocalSport] Ishockeyserier:",hockeySeriesEntries.size);
+}
+function hockeyGroupRule(path){return "g:"+JSON.stringify(path);}
+function hockeyLeafRule(key){return "s:"+key;}
+function hockeyPathStartsWith(path,prefix){
+  return prefix.every((part,i)=>path[i]===part);
+}
+function hockeySeriesEnabled(entry){
+  if(hockeySeriesRules.has(hockeyLeafRule(entry.key))) return hockeySeriesRules.get(hockeyLeafRule(entry.key));
+  if(entry.legacyKey && hockeySeriesRules.has(hockeyLeafRule(entry.legacyKey))) return hockeySeriesRules.get(hockeyLeafRule(entry.legacyKey));
+  for(let i=entry.path.length;i>=0;i--){
+    const key=hockeyGroupRule(entry.path.slice(0,i));
+    if(hockeySeriesRules.has(key)) return hockeySeriesRules.get(key);
+  }
+  return true;
+}
+function refreshHockeySeriesFilter(){
+  hockeySeriesFilterOff=new Set([...hockeySeriesEntries.values()].filter(e=>!hockeySeriesEnabled(e)).map(e=>e.key));
+}
+function migrateHockeyAgeGroupRules(){
+  const oldKeys=new Set();
+  const liveGroups=new Set([...hockeySeriesEntries.values()].map(e=>hockeyGroupRule(e.path)));
+  for(const entry of hockeySeriesEntries.values()){
+    if(!entry.previousGender || entry.previousGender===entry.gender) continue;
+    const oldPath=[...entry.path.slice(0,-1),entry.previousGender];
+    const oldRule=hockeyGroupRule(oldPath);
+    if(!hockeySeriesRules.has(oldRule)) continue;
+    oldKeys.add(oldRule);
+    const leaf=hockeyLeafRule(entry.key);
+    if(!hockeySeriesRules.has(leaf) && !(entry.legacyKey && hockeySeriesRules.has(hockeyLeafRule(entry.legacyKey)))){
+      // Preserve explicit choices on the former age/gender group as exceptions
+      // for its old members. A newly added series inherits the new group.
+      hockeySeriesRules.set(leaf,hockeySeriesRules.get(oldRule));
+    }
+  }
+  for(const oldRule of oldKeys) if(!liveGroups.has(oldRule)) hockeySeriesRules.delete(oldRule);
+  if(oldKeys.size) saveHockeySeriesSettings();
+}
+function loadHockeySeriesSettings(){
+  hockeySeriesRules=new Map();
+  try{
+    const v2=localStorage.getItem(SETTINGS_HOCKEY_TREE_KEY);
+    if(v2!==null){
+      const saved=JSON.parse(v2);
+      if(Array.isArray(saved)) for(const row of saved){
+        if(Array.isArray(row) && typeof row[0]==="string" && typeof row[1]==="boolean") hockeySeriesRules.set(row[0],row[1]);
+      }
+    } else {
+      const previous=JSON.parse(localStorage.getItem(SETTINGS_HOCKEY_SERIES_KEY) || "[]");
+      if(Array.isArray(previous)){
+        for(const key of previous){
+          if(typeof key!=="string") continue;
+          if(key.startsWith("[")) hockeySeriesRules.set(hockeyLeafRule(key),false);
+          else for(const e of hockeySeriesEntries.values()) if(e.url===key || e.name===key) hockeySeriesRules.set(hockeyLeafRule(e.key),false);
+        }
       }
     }
-  } catch(_err){ hockeySeriesFilterOff = new Set(); }
+  } catch(err){console.warn("[LocalSport] Kunde inte läsa hockeyfilter",err);}
+  migrateHockeyAgeGroupRules();
+  refreshHockeySeriesFilter();
 }
-
 function saveHockeySeriesSettings(){
-  localStorage.setItem(SETTINGS_HOCKEY_SERIES_KEY, JSON.stringify([...hockeySeriesFilterOff].sort()));
+  localStorage.setItem(SETTINGS_HOCKEY_TREE_KEY,JSON.stringify([...hockeySeriesRules]));
 }
-
-function buildHockeySeriesTree(){
-  const root = document.getElementById("hockeySeriesTree");
-  const groups = new Map();
-  const keys = new Set();
-  for(const game of allGames){
-    if(game.sport !== "hockey") continue;
-    const host = game.adminHost || "Övriga serier";
-    const key = seriesKey(game);
-    if(!groups.has(host)) groups.set(host,new Map());
-    groups.get(host).set(key,game.series || "Okänd serie");
-    keys.add(key);
-  }
-  root.replaceChildren();
-  if(!keys.size){
-    root.textContent = "Inga ishockeyserier i aktuell matchfil.";
-    return;
-  }
-  const buttons = document.createElement("div");
-  buttons.className = "series-buttons";
-  for(const [text,enabled] of [["Alla",true],["Ingen",false]]){
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = text;
-    button.addEventListener("click",() => {
-      for(const key of keys){
-        if(enabled) hockeySeriesFilterOff.delete(key);
-        else hockeySeriesFilterOff.add(key);
+function setHockeyGroup(path,enabled){
+  if(!path.length) hockeySeriesRules.clear();
+  else{
+    for(const key of hockeySeriesRules.keys()){
+      if(key.startsWith("g:")){
+        try{if(hockeyPathStartsWith(JSON.parse(key.slice(2)),path)) hockeySeriesRules.delete(key);}catch(_err){}
       }
-      saveHockeySeriesSettings();
-      buildHockeySeriesTree();
-      render();
+    }
+    for(const entry of hockeySeriesEntries.values()){
+      if(hockeyPathStartsWith(entry.path,path)){
+        hockeySeriesRules.delete(hockeyLeafRule(entry.key));
+        if(entry.legacyKey) hockeySeriesRules.delete(hockeyLeafRule(entry.legacyKey));
+      }
+    }
+  }
+  hockeySeriesRules.set(hockeyGroupRule(path),enabled);
+  updateHockeySeriesChecks();
+}
+let hockeyTreeControls=[];
+function updateHockeySeriesChecks(){
+  refreshHockeySeriesFilter();
+  for(const control of hockeyTreeControls){
+    const count=control.entries.filter(e=>!hockeySeriesFilterOff.has(e.key)).length;
+    control.check.checked=count===control.entries.length;
+    control.check.indeterminate=count>0 && count<control.entries.length;
+    if(control.count) control.count.textContent=" ("+count+"/"+control.entries.length+")";
+  }
+  saveHockeySeriesSettings();
+  render();
+}
+function makeHockeyTree(){
+  const root={path:[],children:new Map(),entries:[],leaves:[]};
+  const groupOrder=(name,depth,entry)=>{
+    if(depth===0) return name==="Oklassificerat" ? 9 : HOCKEY_SCOPE_ORDER.indexOf(name);
+    if(entry.path.length-1===depth) return -entry.ageRank;
+    if(depth===1) return name===HOCKEY_REGION_UNKNOWN ? 9 : 0;
+    if(depth===2) return name==="Regionala serier" ? -1 : 0;
+    return 0;
+  };
+  for(const entry of hockeySeriesEntries.values()){
+    let node=root;node.entries.push(entry);
+    entry.path.forEach((name,depth)=>{
+      if(!node.children.has(name)) node.children.set(name,{name,path:entry.path.slice(0,depth+1),
+        order:groupOrder(name,depth,entry),children:new Map(),entries:[],leaves:[]});
+      node=node.children.get(name);node.entries.push(entry);
     });
-    buttons.appendChild(button);
+    node.leaves.push(entry);
+  }
+  return root;
+}
+function buildHockeySeriesTree(){
+  const root=document.getElementById("hockeySeriesTree");
+  const tree=makeHockeyTree();
+  root.replaceChildren();
+  hockeyTreeControls=[];
+  if(hockeyCatalogError){
+    const warning=document.createElement("div");warning.className="hockey-series-warning";
+    warning.textContent=hockeyCatalogError;root.appendChild(warning);
+  }
+  if(!tree.entries.length){root.textContent="Inga ishockeyserier.";return;}
+  const buttons=document.createElement("div");buttons.className="series-buttons";
+  for(const [label,enabled] of [["Alla",true],["Ingen",false]]){
+    const button=document.createElement("button");button.type="button";button.textContent=label;
+    button.addEventListener("click",()=>setHockeyGroup([],enabled));buttons.appendChild(button);
   }
   root.appendChild(buttons);
-  for(const [host,items] of [...groups].sort((a,b) => a[0].localeCompare(b[0],"sv"))){
-    const details = document.createElement("details");
-    details.open = hockeySeriesExpanded.has(host);
-    details.addEventListener("toggle", () => {
-      if(details.open) hockeySeriesExpanded.add(host);
-      else hockeySeriesExpanded.delete(host);
-    });
-    const sum = document.createElement("summary");
-    sum.textContent = `${host} (${[...items.keys()].filter(k=>!hockeySeriesFilterOff.has(k)).length}/${items.size})`;
-    details.appendChild(sum);
-    for(const [key,name] of [...items].sort((a,b)=>a[1].localeCompare(b[1],"sv"))){
-      const label = document.createElement("label");
-      const check = document.createElement("input");
-      check.type = "checkbox";
-      check.checked = !hockeySeriesFilterOff.has(key);
-      check.addEventListener("change",()=>{
-        if(check.checked) hockeySeriesFilterOff.delete(key);
-        else hockeySeriesFilterOff.add(key);
-        saveHockeySeriesSettings();
-        sum.textContent = `${host} (${[...items.keys()].filter(k=>!hockeySeriesFilterOff.has(k)).length}/${items.size})`;
-        render();
-      });
-      const nameSpan = document.createElement("span");
-      nameSpan.textContent = name;
-      label.append(check,nameSpan);
-      details.appendChild(label);
-    }
-    root.appendChild(details);
+  function checkbox(entries,action,label,count){
+    const check=document.createElement("input");check.type="checkbox";
+    const n=entries.filter(e=>!hockeySeriesFilterOff.has(e.key)).length;
+    check.checked=n===entries.length;check.indeterminate=n>0&&n<entries.length;
+    check.setAttribute("aria-label",label);
+    check.addEventListener("click",ev=>ev.stopPropagation());
+    check.addEventListener("change",()=>action(check.checked));
+    if(count) count.textContent=" ("+n+"/"+entries.length+")";
+    hockeyTreeControls.push({check,entries,count});
+    return check;
   }
+  function addGroups(parent,node){
+    for(const child of [...node.children.values()].sort((a,b)=>a.order-b.order || a.name.localeCompare(b.name,"sv"))){
+      const details=document.createElement("details");
+      const key=hockeyGroupRule(child.path);
+      details.open=hockeySeriesExpanded.has(key);
+      details.addEventListener("toggle",()=>{
+        if(details.open) hockeySeriesExpanded.add(key);
+        else hockeySeriesExpanded.delete(key);
+      });
+      const summary=document.createElement("summary");
+      const name=document.createElement("span");name.textContent=child.name;
+      const count=document.createElement("span");count.className="hockey-series-count";
+      const check=checkbox(child.entries,enabled=>setHockeyGroup(child.path,enabled),child.name,count);
+      summary.append(check,name,count);details.appendChild(summary);
+      const content=document.createElement("div");content.className="hockey-series-children";
+      addGroups(content,child);
+      details.appendChild(content);parent.appendChild(details);
+    }
+    for(const entry of node.leaves.sort((a,b)=>b.rank-a.rank || a.name.localeCompare(b.name,"sv") || a.key.localeCompare(b.key))){
+      const label=document.createElement("label");
+      const check=checkbox([entry],enabled=>{
+        hockeySeriesRules.set(hockeyLeafRule(entry.key),enabled);
+        updateHockeySeriesChecks();
+      },entry.name);
+      const name=document.createElement("span");name.textContent=entry.name;
+      label.append(check,name);parent.appendChild(label);
+    }
+  }
+  addGroups(root,tree);
 }
 
 function haversineKm(lat1, lon1, lat2, lon2){
@@ -2654,6 +2877,10 @@ async function loadHockeyGames(){
     csvFile(HOCKEY_ARENAS_URL,["Arena_Nbr","Arena","Cluster_Nbr","ArenaCluster","Lat","Long","Active"]),
     csvFile(HOCKEY_CLUBS_URL,["Club_Org","logo_name"])
   ]);
+  hockeyRawSeries=rows.filter(row=>row.series_name).map(row=>({
+    sport:"hockey",series:row.series_name,seriesUrl:row.link_to_series,adminHost:row.admin_host || "",
+    homeName:row.home_team,awayName:row.away_team,homeClubs:row.home_club_list,awayClubs:row.away_club_list
+  }));
   const arenaIndex=new Map();
   const locations=new Map();
   for(const row of arenas){
@@ -2719,7 +2946,7 @@ function rebuildDates(){
 }
 
 async function loadGames(){
-  loadErrors={};allGames=[];gameDatesBySport={football:[],hockey:[]};
+  loadErrors={};allGames=[];hockeyRawSeries=[];gameDatesBySport={football:[],hockey:[]};
   const results=await Promise.allSettled([loadFootballGames(),loadHockeyGames()]);
   for(const [i,sport] of ["football","hockey"].entries()){
     const item=results[i];
@@ -2917,6 +3144,7 @@ scroll.addEventListener("scroll", updateStickyArena, { passive:true });
     }
     await loadGames();
     await loadSeriesRanking();
+    await loadHockeySeriesCatalog();
     loadSeriesFilterSettings();
     loadHockeySeriesSettings();
     buildSeriesSettingsTree();
