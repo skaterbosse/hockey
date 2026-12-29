@@ -89,9 +89,16 @@ def build_arena_indexes(arenas):
     primary = {}
     alt = {}
     for row in arenas:
-        name = (row.get("arena", "") or "").strip().lower()
+        name = (row.get("arena", "") or "").strip()
         if name:
-            primary[name] = row
+            # Official match names can differ only in capitalisation:
+            # PROLYMPIAHALLEN (Jönköping) and Prolympiahallen (Virserum).
+            # Keep exact spellings and mark ambiguous lowercase keys.
+            for lookup_key in (("exact", name), name.lower()):
+                if lookup_key not in primary:
+                    primary[lookup_key] = row
+                elif primary[lookup_key] != row:
+                    primary[lookup_key] = None
         alt_names_cell = (row.get("altoroldnames", "") or "")
         for alt_name in _split_alt_names(alt_names_cell):
             alt_key = _normalize_header(alt_name)
@@ -108,11 +115,21 @@ def match_arena(game_arena, arenas_primary, arenas_alt, debug=False):
     key_primary = val.lower()
     key_alt = _normalize_header(val)
 
-    row = arenas_primary.get(key_primary)
-    source = "Arena"
-    if not row:
+    exact_key = ("exact", val)
+    source = "Arena (exact)" if exact_key in arenas_primary else "Arena"
+    if exact_key in arenas_primary:
+        row = arenas_primary[exact_key]
+    elif key_primary in arenas_primary:
+        row = arenas_primary[key_primary]
+    else:
         row = arenas_alt.get(key_alt)
         source = "AltOrOldNames" if row else None
+
+    # An ambiguous primary name must not fall through to an arbitrary alias.
+    if not row and (exact_key in arenas_primary or key_primary in arenas_primary):
+        if debug:
+            print(f"[ARENA AMBIGUOUS] {val} -> 0, '', '', ''")
+        return "0", "", "", ""
 
     if not row:
         if debug:

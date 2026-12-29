@@ -13,6 +13,9 @@ required=(
   data/football_games.csv
   data/FootballClustersEnhanced.csv
   data/FootballSeriesRanking.csv
+  data/hockey_games.csv
+  scripts/Arenas.csv
+  scripts/Clubs.txt
 )
 for file in "${required[@]}"; do
   if [[ ! -s "$file" ]]; then
@@ -52,6 +55,14 @@ for file in index.html highlights.html; do
   copy_file "$file"
 done
 for folder in icons logos; do copy_dir "$folder"; done
+
+# Resolve registered hockey club names to actual published image paths.
+python3 "$ROOT/scripts/build_hockey_logo_index.py" \
+  --clubs "$STAGE/scripts/Clubs.txt" \
+  --logos "$STAGE/logos" \
+  --logo-map "$ROOT/data/Clubs_Organisatons_logos__ClubOrgName_LogoFileName.txt" \
+  --output "$STAGE/data/hockey_club_logos.json"
+echo "Generated: data/hockey_club_logos.json"
 
 for folder in games playerstats players ep raw/games recaps; do
   copy_dir "statsByDate/data/$folder"

@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
-<title>LocalSport Fotboll v2</title>
+<title>LocalSport – ishockey och fotboll</title>
 
 <link
   rel="stylesheet"
@@ -942,6 +942,76 @@ body.map-view .group-slot{
 
 
 .arena-map-link{color:var(--link) !important;text-decoration:none !important;cursor:pointer;}
+
+/* LocalSport hockey – retain the existing visual style. */
+.settings-panel{width:min(360px, calc(100vw - 16px));bottom:8px;overflow-y:auto;overscroll-behavior:contain;}
+.settings-card{min-width:0;}
+.settings-card .settings-select{display:block;min-width:0;}
+.settings-card .settings-label[for]{white-space:normal;}
+.hockey-series-tree details{margin:5px 0;}
+.hockey-series-tree summary{cursor:pointer;font-weight:700;overflow-wrap:anywhere;}
+.hockey-series-tree label{display:flex;align-items:flex-start;gap:4px;padding-left:9px;white-space:normal;font-weight:600;}
+.hockey-series-tree input{flex:0 0 auto;margin-top:3px;}
+.hockey-series-tree .series-buttons{display:flex;gap:6px;margin-bottom:8px;}
+.hockey-series-tree .series-buttons button{padding:4px 8px;border:1px solid var(--hair);border-radius:8px;background:var(--panel2);color:var(--text);cursor:pointer;}
+.team-logos{display:inline-flex;align-items:center;flex:0 0 auto;}
+.team-logos.multi .team-logo{width:24px;height:24px;object-fit:contain;}
+.team-logos.multi .team-logo + .team-logo{margin-left:-8px;}
+.team-logos .team-logo{object-fit:contain;}
+.hint{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-inline:5px;}
+[hidden]{display:none !important;}
+
+/* V6: only the match list scrolls. Its group header is a separate,
+   non-scrolling flex item. Preserve the existing topbar/map layout. */
+html,body{
+  overflow:hidden;
+}
+body{
+  position:fixed;
+  inset:0;
+  height:auto;
+}
+#matchList{
+  position:fixed;
+  left:0;
+  right:0;
+  top:calc(var(--dynamic-header2-bottom) + var(--hint-h) + 44px);
+  bottom:0;
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  overflow:hidden;
+  z-index:810;
+}
+#groupSlot{
+  position:relative !important;
+  top:auto !important;
+  flex:0 0 auto;
+  display:flex !important;
+  height:auto !important;
+  min-height:var(--slot-h) !important;
+  max-height:none !important;
+  padding:8px 12px !important;
+  margin:0 !important;
+  border-bottom:1px dashed var(--hair) !important;
+  visibility:visible !important;
+  overflow:visible !important;
+  gap:8px;
+  z-index:auto !important;
+}
+#groupSlot .group-title{min-width:0;overflow-wrap:anywhere;}
+#groupSlot .group-sub{flex:0 0 auto;white-space:nowrap;}
+#scrollArea{
+  position:relative;
+  flex:1 1 0;
+  min-height:0;
+  overflow-y:auto;
+  overflow-x:hidden;
+  overscroll-behavior-y:contain;
+  margin:0 !important;
+  padding:0 !important;
+}
+body.map-view #matchList{display:none !important;}
 </style>
 </head>
 
@@ -985,19 +1055,26 @@ body.map-view .group-slot{
   </div>
 </header>
 
-<div class="hint" id="hint">Visar fotbollsmatcher nära dig</div>
+<div class="hint" id="hint">Laddar matcher…</div>
 
 
 <div id="settingsPanel" class="settings-panel" aria-hidden="true">
   <div class="settings-card">
     <div class="settings-title">Inställningar</div>
+    <label class="settings-label" for="sportSetting">Sport</label>
+    <select id="sportSetting" class="settings-select">
+      <option value="hockey">Ishockey</option>
+      <option value="football">Fotboll</option>
+    </select>
+    <label class="settings-label" for="teamSetting">Sök lag</label>
+    <input id="teamSetting" class="settings-select" type="search" placeholder="Alla lag" autocomplete="off">
     <div class="settings-label">Min plats</div>
     <select id="locationSetting" class="settings-select">
       <option value="__default__">Gamla Ullevi</option>
       <option value="__map__">Välj plats på kartan</option>
     </select>
 
-    <div class="settings-label">Maxavstånd till Arena</div>
+    <div class="settings-label">Maxavstånd till arena (platsvy)</div>
     <label><input type="radio" name="maxDistanceKm" value="2"> 2 km</label>
     <label><input type="radio" name="maxDistanceKm" value="5"> 5 km</label>
     <label><input type="radio" name="maxDistanceKm" value="10"> 10 km</label>
@@ -1006,9 +1083,13 @@ body.map-view .group-slot{
     <label><input type="radio" name="maxDistanceKm" value="100"> 100 km</label>
     <label><input type="radio" name="maxDistanceKm" value="999999"> Obegränsat</label>
 
-    <div class="series-settings">
-      <div class="settings-label">Serier</div>
+    <div class="series-settings" id="footballSeriesSettings">
+      <div class="settings-label">Serier – fotboll</div>
       <div id="seriesSettingsTree" class="series-tree"></div>
+    </div>
+    <div class="series-settings" id="hockeySeriesSettings">
+      <div class="settings-label">Serier – ishockey</div>
+      <div id="hockeySeriesTree" class="series-tree hockey-series-tree"></div>
     </div>
   </div>
 </div>
@@ -1024,52 +1105,39 @@ body.map-view .group-slot{
   </div>
 </div>
 
-<div id="groupSlot" class="group-slot">
-  <div class="group-title">Laddar…</div>
-  <div class="group-sub"></div>
+<div id="matchList">
+  <div id="groupSlot" class="group-slot">
+    <div class="group-title">Laddar…</div>
+    <div class="group-sub"></div>
+  </div>
+
+  <main id="scrollArea" class="scroll"></main>
 </div>
 
-<main id="scrollArea" class="scroll"></main>
-
 </div>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js">
-function updateDynamicHeaderLayout(){
-  const header1 = document.querySelector(".top-sticky");
-  const header2 = document.querySelector(".topbar");
-
-  if(!header1 || !header2) return;
-
-  const header1Bottom = Math.ceil(header1.getBoundingClientRect().bottom);
-  document.documentElement.style.setProperty("--dynamic-header1-bottom", `${header1Bottom}px`);
-
-  // Vänta en frame så Header 2 hinner flytta sig innan vi mäter dess botten.
-  requestAnimationFrame(() => {
-    const header2Bottom = Math.ceil(header2.getBoundingClientRect().bottom);
-    document.documentElement.style.setProperty("--dynamic-header2-bottom", `${header2Bottom}px`);
-
-    if(window.map && typeof map.invalidateSize === "function"){
-      map.invalidateSize();
-    }
-  });
-}
-
-window.addEventListener("resize", updateDynamicHeaderLayout);
-window.addEventListener("orientationchange", updateDynamicHeaderLayout);
-window.addEventListener("load", updateDynamicHeaderLayout);
-
-setTimeout(updateDynamicHeaderLayout, 0);
-setTimeout(updateDynamicHeaderLayout, 100);
-setTimeout(updateDynamicHeaderLayout, 500);
-setTimeout(updateDynamicHeaderLayout, 1200);
-
-</script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 
 <script>
 const DATA_URL = "./data/football_games.csv";
 const CLUSTER_URL = "./data/FootballClustersEnhanced.csv";
 const SERIES_RANKING_URL = "./data/FootballSeriesRanking.csv";
+const HOCKEY_DATA_URL = "./data/hockey_games.csv";
+const HOCKEY_ARENAS_URL = "./scripts/Arenas.csv";
+const HOCKEY_CLUBS_URL = "./scripts/Clubs.txt";
+const HOCKEY_LOGOS_URL = "./data/hockey_club_logos.json";
+const SETTINGS_SPORT_KEY = "localsport_sport_v1";
+const SETTINGS_HOCKEY_SERIES_KEY = "localsport_hockey_series_filter_v1";
+const SPORT_LABEL = { hockey: "ishockey", football: "fotboll" };
+let sportMode = localStorage.getItem(SETTINGS_SPORT_KEY) || "hockey";
+if(!Object.hasOwn(SPORT_LABEL, sportMode)) sportMode = "hockey";
+let teamSearch = "";
+let hockeySeriesFilterOff = new Set();
+let hockeySeriesExpanded = new Set();
+let hockeyArenaLocations = [];
+let loadErrors = {};
+
 
 // Default aktuell plats: Gamla Ullevi
 const CURRENT_LOCATION = {
@@ -1120,14 +1188,58 @@ let locationPickerCircle = null;
 let locationPickerActive = false;
 let clusterLocations = [];
 let arenaHeaders = [];
-let lastScrollTop = 0;
 
 const scroll = document.getElementById("scrollArea");
 const slot = document.getElementById("groupSlot");
+const matchList = document.getElementById("matchList");
+const hintHeader = document.getElementById("hint");
+const controlsHeader = document.querySelector(".topbar");
+
+function syncMatchListPosition(){
+  if(document.body.classList.contains("map-view")) return;
+  // Measure the actual headers instead of relying on the historic array
+  // of different portrait/desktop top offsets.
+  const top = Math.ceil(Math.max(0,
+    hintHeader.getBoundingClientRect().bottom,
+    controlsHeader.getBoundingClientRect().bottom));
+  matchList.style.top = top+"px";
+  updateStickyArena();
+}
+
+window.addEventListener?.("resize",syncMatchListPosition);
+window.visualViewport?.addEventListener("resize",syncMatchListPosition);
+if(typeof ResizeObserver === "function"){
+  const headerObserver = new ResizeObserver(syncMatchListPosition);
+  headerObserver.observe(hintHeader);
+  headerObserver.observe(controlsHeader);
+}
 const showAllArenas = document.getElementById("showAllArenas");
 
 const SETTINGS_MAX_DISTANCE_KEY = "localsport_football_max_distance_km";
 let maxDistanceKm = Number(localStorage.getItem(SETTINGS_MAX_DISTANCE_KEY) || "999999");
+
+function sportAllowed(sport){
+  return sportMode === sport;
+}
+
+function seriesKey(game){
+  if(game.sport !== "hockey") return game.series;
+  // Swehockey often uses one Overview ID for several groups or divisions.
+  // The display/filter identity includes BOTH series ID (when present) and actual name.
+  const link = String(game.seriesUrl || "").replace(/\?.*$/,"").replace(/\/$/,"");
+  const id = /\/(\d+)$/.exec(link)?.[1];
+  return JSON.stringify([id ? "id:"+id : link || game.adminHost || "", game.series || "Okänd serie"]);
+}
+
+function sportName(){
+  return SPORT_LABEL[sportMode];
+}
+
+function teamAllowed(game){
+  const search = teamSearch.trim().toLocaleLowerCase("sv");
+  return !search || [game.homeName, game.awayName, game.homeClubs, game.awayClubs]
+    .some(value => String(value || "").toLocaleLowerCase("sv").includes(search));
+}
 
 function distanceAllowed(game){
   if(maxDistanceKm >= 999999) return true;
@@ -1135,7 +1247,10 @@ function distanceAllowed(game){
 }
 
 function visibleGamesForSelectedDate(){
-  return allGames.filter(g => g.date === selectedDate && distanceAllowed(g));
+  return allGames.filter(g => sportAllowed(g.sport) && g.date === selectedDate &&
+    (sortMode !== "place" || distanceAllowed(g)) && teamAllowed(g) &&
+    (g.sport === "hockey" ? !hockeySeriesFilterOff.has(seriesKey(g)) :
+      (sortMode !== "series" || seriesFilterAllowsGame(g))));
 }
 
 function gameDistanceKm(game){
@@ -1143,6 +1258,10 @@ function gameDistanceKm(game){
 }
 
 function syncSettingsPanel(){
+  document.getElementById("sportSetting").value = sportMode;
+  document.getElementById("teamSetting").value = teamSearch;
+  document.getElementById("footballSeriesSettings").hidden = !sportAllowed("football");
+  document.getElementById("hockeySeriesSettings").hidden = !sportAllowed("hockey");
   document.querySelectorAll('input[name="maxDistanceKm"]').forEach(input => {
     input.checked = Number(input.value) === Number(maxDistanceKm);
   });
@@ -1189,7 +1308,7 @@ function updateMaxDistanceRing(){
     maxDistanceRing = null;
   }
 
-  if(maxDistanceKm >= 999999) return;
+  if(sortMode !== "place" || maxDistanceKm >= 999999) return;
 
   maxDistanceRing = L.circle([CURRENT_LOCATION.lat, CURRENT_LOCATION.lon], {
     radius: maxDistanceKm * 1000,
@@ -1288,7 +1407,7 @@ async function buildLocationOptions(){
     console.warn("[LocalSport] Inga kluster kunde läsas från FootballClustersEnhanced.csv, använder fallback från football_games.csv");
 
     for(const game of allGames){
-      if(!game.cluster || !Number.isFinite(game.lat) || !Number.isFinite(game.lon)) continue;
+      if(game.sport !== "football" || !game.cluster || !Number.isFinite(game.lat) || !Number.isFinite(game.lon)) continue;
 
       if(!byCluster.has(game.cluster)){
         byCluster.set(game.cluster, {
@@ -1304,7 +1423,10 @@ async function buildLocationOptions(){
     console.info(`[LocalSport] Fallback-kluster från matcher: ${byCluster.size}`);
   }
 
-  clusterLocations = [...byCluster.values()].sort((a,b) => a.name.localeCompare(b.name, "sv"));
+  const footballLocations = [...byCluster.values()].map(item => ({...item, id:item.name, sport:"football"}));
+  clusterLocations = [...footballLocations, ...hockeyArenaLocations.map(item => ({
+    ...item, id:item.key, type:"cluster", sport:"hockey"
+  }))].sort((a,b) => a.name.localeCompare(b.name, "sv"));
 
   const select = document.getElementById("locationSetting");
   if(!select) return;
@@ -1319,8 +1441,14 @@ async function buildLocationOptions(){
     options.push(`<option value="__custom__">Min plats</option>`);
   }
 
-  for(const item of clusterLocations){
-    options.push(`<option value="${escapeHtml(item.name)}">${escapeHtml(item.name)}</option>`);
+  for(const sport of ["football", "hockey"]){
+    const items = clusterLocations.filter(item => item.sport === sport);
+    if(!items.length) continue;
+    options.push(`<optgroup label="${sport === "hockey" ? "Ishockey" : "Fotboll"}">`);
+    for(const item of items){
+      options.push(`<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}${item.city ? " · " + escapeHtml(item.city) : ""}</option>`);
+    }
+    options.push("</optgroup>");
   }
 
   select.innerHTML = options.join("");
@@ -1331,10 +1459,14 @@ async function buildLocationOptions(){
     select.value = "__custom__";
     applyCurrentLocation(saved);
   } else if(saved.type === "cluster"){
-    const found = clusterLocations.find(item => item.name === saved.name);
+    const found = clusterLocations.find(item => item.id === (saved.id || saved.name));
     if(found){
-      select.value = found.name;
+      select.value = found.id;
       applyCurrentLocation(found);
+    } else if(Number.isFinite(Number(saved.lat)) && Number.isFinite(Number(saved.lon))){
+      select.insertAdjacentHTML("beforeend", '<option value="__custom__">Min plats</option>');
+      select.value = "__custom__";
+      applyCurrentLocation(saved);
     } else {
       select.value = "__default__";
       applyCurrentLocation(DEFAULT_LOCATION);
@@ -1435,9 +1567,7 @@ function saveLocationFromMapCenter(){
 
   const games = visibleGamesForSelectedDate();
   const arenas = groupByArena(games);
-  renderList(arenas);
-  renderMap(arenas, false);
-  updateHint(games, arenas);
+  render();
 }
 
 function refreshOpenMapAfterLocationSettingChange(){
@@ -1562,32 +1692,34 @@ async function loadSeriesRanking(){
 }
 
 function getSeriesRanking(game){
+  if(game.sport === "hockey") return hockeyRanking(game);
   return seriesRanking.get(seriesRankKey(game)) ||
          seriesRankingByName.get(game.series) ||
          { rank: 0, category: "", gender: "", level: "" };
 }
 
 function groupBySeries(games){
-  const map = new Map();
-
+  const groups = new Map();
   for(const game of games){
     const ranking = getSeriesRanking(game);
-    const key = game.series || "Okänd serie";
-
-    if(!map.has(key)){
-      map.set(key, {
-        name: key,
-        rank: Number(ranking.rank || 0),
-        meta: [ranking.category, ranking.gender, ranking.level].filter(Boolean).join(" · "),
-        games: []
+    const rawName = game.series || "Okänd serie";
+    const key = game.sport + ":" + seriesKey(game);
+    if(!groups.has(key)){
+      const meta = game.sport === "hockey"
+        ? [game.adminHost, ranking.category, ranking.gender, ranking.level].filter(Boolean).join(" · ")
+        : [ranking.category, ranking.gender, ranking.level].filter(Boolean).join(" · ");
+      groups.set(key, {
+        key,
+        name: rawName, sport: game.sport,
+        rank: Number(ranking.rank || 0), meta,
+        url: seriesLink(game), games: []
       });
     }
-
-    map.get(key).games.push(game);
+    groups.get(key).games.push(game);
   }
-
-  return [...map.values()]
-    .sort((a,b) => b.rank - a.rank || a.name.localeCompare(b.name, "sv"));
+  return [...groups.values()].sort((a,b) =>
+    (a.sport === b.sport ? b.rank - a.rank : a.sport.localeCompare(b.sport)) ||
+    a.name.localeCompare(b.name,"sv"));
 }
 
 function updateSortPills(){
@@ -1781,6 +1913,154 @@ function seriesTreeNodeHtml(parts, label, level, parentKey="", hasChildren=false
   `;
 }
 
+function hockeyRanking(game){
+  const name = String(game.series || "").normalize("NFC").toLocaleLowerCase("sv");
+  const host = String(game.adminHost || "").normalize("NFC").toLocaleLowerCase("sv");
+  const preseason = /träningsmatch|pre\s*[- ]?\s*(?:season|aseason)|försäsong/.test(name);
+  const recreation = /rekreation|veteran|(?:^|\s)\+\d{2}\b|\brhl\b/.test(name);
+  const international = /\binternationell\b|\binternational\b|\bchl\b|champions hockey league|\bjvm\b|\bu\d{2}[- ]vm\b|(?<!lilla )\bvm\b|\biihf\b|world (?:junior|championship)|euro hockey tour|lidl hockey games|\blandskamp|\blandslag|\b(?:four|five|4|5) nations\b|olympiska/.test(name) ||
+    /\biihf\b|internationell|international/.test(host);
+  const national = /\bshl\b|hockeyallsvenskan|hockeyettan|allettan herr|\bsdhl\b|\bndhl\b|damettan|tv[- ]?pucken|\btvp\b|(?<![\p{L}\p{N}])(?:sm|riksmästerskap)(?![\p{L}\p{N}])|svenska universitetshockeyligan/u.test(name);
+  let scope=0, category="Övrigt";
+  // For domestic competitions with known organisers, the organiser takes
+  // precedence over wording e.g. a district's qualifier to a regional league.
+  if(international){ scope=4; category="Internationell"; }
+  else if(/svenska ishockeyförbundet/.test(host) || national){ scope=3; category="Nationell"; }
+  else if(/\bregion\b/.test(host)){ scope=2; category="Regional"; }
+  else if(/ishockeyförbund/.test(host)){ scope=1; category="Distrikt"; }
+  else if(/svenska ishockeyförbundet|\bnationell\b/.test(name)){ scope=3; category="Nationell"; }
+  else if(/\bregion(?:al)?\b/.test(name)){ scope=2; category="Regional"; }
+  else if(/ishockeyförbund/.test(name)){ scope=1; category="Distrikt"; }
+
+  const ageMatch = /\b[uj]\s*(\d{1,2})(?!\d)(?:\s*[-–]\s*(?:[uj]\s*)?(\d{1,2})(?!\d))?/.exec(name) ||
+    /\b[pf]\s*(\d{1,2})\b/.exec(name);
+  const age = ageMatch ? Math.max(Number(ageMatch[1]), Number(ageMatch[2] || 0)) : /\bjvm\b|world junior/.test(name) ? 20 : 0;
+  let female = /\b(?:dam(?:er|hockey)?|flick(?:or|a)?|tjejer|women|girls)\b|\b[uj]\s*\d{1,2}\s*[fd]\b|\bf\s*\d{1,2}\b|\bsdhl\b|\bndhl\b|dam(?:ettan|tvåan|trean|fyran)/.test(name);
+  let male = /\b(?:herr(?:ar)?|pojk(?:ar|e)?|men|boys)\b|\b[uj]\s*\d{1,2}\s*[ph]\b|\bp\s*\d{1,2}\b/.test(name);
+  const mensLeague = /\bshl\b|hockeyallsvenskan|hockeyettan|alltrean|hockey(?:tvåan|trean|fyran|femman)/.test(name);
+  if(!age && !female && (mensLeague || /\bchl\b|champions hockey league/.test(name))) male=true;
+  const mixed = /\bmix(?:ad|at|lag)?\b|\b[pf]\s*\/\s*[pf]\b/.test(name) || (female && male);
+  const sex = mixed ? 0 : male ? 3 : female ? 2 : 1;
+  let ageRank=0, gender="Ej angivet", level="";
+  if(recreation){
+    ageRank=1; gender="Rekreation/veteran";
+  } else if(age){
+    ageRank=10+4*age+sex;
+    gender="U"+age+" "+(mixed ? "mix" : male ? "pojk" : female ? "flick" : "ej angivet");
+  } else if(/\b(?:pojk(?:ar|e)?|flick(?:or|a)?|tjejer|ungdom|junior|tv[- ]?pucken)\b/.test(name)){
+    ageRank=5+sex;
+    gender="Ungdom "+(mixed ? "mix" : male ? "pojk" : female ? "flick" : "ej angivet");
+  } else if(male || female || /\bsenior\b/.test(name)){
+    ageRank=male && !mixed ? 200 : female && !mixed ? 199 : 198;
+    gender=male && !mixed ? "Senior herr" : female && !mixed ? "Senior dam" : "Senior – ej angivet";
+  }
+  // League/division as the tiebreaker INSIDE scope and age/gender.
+  let league=30;
+  if(/\bshl\b|\bsdhl\b/.test(name)){league=95;level="Högsta serien";}
+  else if(/hockeyallsvenskan|\bndhl\b|damettan/.test(name)){league=85;}
+  else if(/hockeyettan/.test(name)){league=75;}
+  else if(/hockeytvåan|damtvåan/.test(name)){league=65;}
+  else if(/hockeytrean|alltrean|damtrean/.test(name)){league=55;}
+  else if(/hockeyfyran|damfyran/.test(name)){league=45;}
+  else if(/hockeyfemman/.test(name)){league=35;}
+  else if(/\bdiv(?:ision)?\s*([1-9])(?=[a-z]{0,2}\b)/.test(name)){
+    const division=Number(/\bdiv(?:ision)?\s*([1-9])(?=[a-z]{0,2}\b)/.exec(name)[1]);
+    league=80-division*8;
+    level="Division "+division;
+  } else if(/\bnationell\b|\bregional\b|\ballettan\b/.test(name)){league=90;}
+  else if(/\bgrupp\s*a\b/.test(name)){league=35;}
+  if(preseason){league=0;level="Träningsmatch";}
+  return {rank:scope*1000000+ageRank*100+league, category, gender, level};
+}
+
+function loadHockeySeriesSettings(){
+  try{
+    const saved = JSON.parse(localStorage.getItem(SETTINGS_HOCKEY_SERIES_KEY) || "[]");
+    const previous = new Set(Array.isArray(saved) ? saved : []);
+    hockeySeriesFilterOff = new Set(previous);
+    // Migrate old test-version settings based on a single URL to all matching groups.
+    // Preserve new per-group settings and any inactive season groups.
+    for(const game of allGames){
+      if(game.sport !== "hockey") continue;
+      const legacy = game.seriesUrl || game.series || "Okänd serie";
+      if(previous.has(legacy)){
+        hockeySeriesFilterOff.add(seriesKey(game));
+        hockeySeriesFilterOff.delete(legacy);
+      }
+    }
+  } catch(_err){ hockeySeriesFilterOff = new Set(); }
+}
+
+function saveHockeySeriesSettings(){
+  localStorage.setItem(SETTINGS_HOCKEY_SERIES_KEY, JSON.stringify([...hockeySeriesFilterOff].sort()));
+}
+
+function buildHockeySeriesTree(){
+  const root = document.getElementById("hockeySeriesTree");
+  const groups = new Map();
+  const keys = new Set();
+  for(const game of allGames){
+    if(game.sport !== "hockey") continue;
+    const host = game.adminHost || "Övriga serier";
+    const key = seriesKey(game);
+    if(!groups.has(host)) groups.set(host,new Map());
+    groups.get(host).set(key,game.series || "Okänd serie");
+    keys.add(key);
+  }
+  root.replaceChildren();
+  if(!keys.size){
+    root.textContent = "Inga ishockeyserier i aktuell matchfil.";
+    return;
+  }
+  const buttons = document.createElement("div");
+  buttons.className = "series-buttons";
+  for(const [text,enabled] of [["Alla",true],["Ingen",false]]){
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = text;
+    button.addEventListener("click",() => {
+      for(const key of keys){
+        if(enabled) hockeySeriesFilterOff.delete(key);
+        else hockeySeriesFilterOff.add(key);
+      }
+      saveHockeySeriesSettings();
+      buildHockeySeriesTree();
+      render();
+    });
+    buttons.appendChild(button);
+  }
+  root.appendChild(buttons);
+  for(const [host,items] of [...groups].sort((a,b) => a[0].localeCompare(b[0],"sv"))){
+    const details = document.createElement("details");
+    details.open = hockeySeriesExpanded.has(host);
+    details.addEventListener("toggle", () => {
+      if(details.open) hockeySeriesExpanded.add(host);
+      else hockeySeriesExpanded.delete(host);
+    });
+    const sum = document.createElement("summary");
+    sum.textContent = `${host} (${[...items.keys()].filter(k=>!hockeySeriesFilterOff.has(k)).length}/${items.size})`;
+    details.appendChild(sum);
+    for(const [key,name] of [...items].sort((a,b)=>a[1].localeCompare(b[1],"sv"))){
+      const label = document.createElement("label");
+      const check = document.createElement("input");
+      check.type = "checkbox";
+      check.checked = !hockeySeriesFilterOff.has(key);
+      check.addEventListener("change",()=>{
+        if(check.checked) hockeySeriesFilterOff.delete(key);
+        else hockeySeriesFilterOff.add(key);
+        saveHockeySeriesSettings();
+        sum.textContent = `${host} (${[...items.keys()].filter(k=>!hockeySeriesFilterOff.has(k)).length}/${items.size})`;
+        render();
+      });
+      const nameSpan = document.createElement("span");
+      nameSpan.textContent = name;
+      label.append(check,nameSpan);
+      details.appendChild(label);
+    }
+    root.appendChild(details);
+  }
+}
+
 function haversineKm(lat1, lon1, lat2, lon2){
   const R = 6371;
   const dLat = (lat2-lat1) * Math.PI/180;
@@ -1814,8 +2094,7 @@ function fmtDate(dateStr){
 
 function fmtRelativeDate(dateStr){
   const selected = new Date(`${dateStr}T12:00:00`);
-  const today = new Date();
-  const todayNoon = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 12, 0, 0);
+  const todayNoon = new Date(todayStockholm() + "T12:00:00");
 
   if(Number.isNaN(selected.getTime())) return "";
 
@@ -1828,16 +2107,35 @@ function fmtRelativeDate(dateStr){
   return `Dag +${diffDays}`;
 }
 
-function absoluteUrl(url){
-  if(!url) return "#";
-  if(url.startsWith("http://") || url.startsWith("https://")) return url;
-  if(url.startsWith("/")) return "https://www.gbgfotboll.se" + url;
-  return url;
+function absoluteUrl(url, sport="football"){
+  if(!url) return "";
+  try{
+    const base = sport === "hockey" ? "https://stats.swehockey.se/" : "https://www.gbgfotboll.se/";
+    const target = new URL(url,base);
+    return ["http:","https:"].includes(target.protocol) ? target.href : "";
+  } catch(_err){ return ""; }
+}
+
+function seriesLink(game){
+  if(game.sport === "hockey") return absoluteUrl(game.seriesUrl,"hockey");
+  return game.seriesId ? `https://www.gbgfotboll.se/go-to/?ftid=${encodeURIComponent(game.seriesId)}` : "";
+}
+
+function linkedText(text,url,openNew=false){
+  return url ? `<a href="${escapeHtml(url)}"${openNew ? ' target="_blank" rel="noopener noreferrer"' : ""} style="color:var(--link);text-decoration:none;">${escapeHtml(text)}</a>` : escapeHtml(text);
 }
 
 function logo(url){
   const safe = url || "";
-  return safe ? `<img class="team-logo" src="${escapeHtml(safe)}" onerror="this.style.visibility='hidden'">` : `<span class="team-logo"></span>`;
+  return safe ? `<img class="team-logo" src="${escapeHtml(safe)}" alt="" onerror="this.style.visibility='hidden'">` : `<span class="team-logo"></span>`;
+}
+
+function gameLogos(game,side){
+  if(game.sport !== "hockey") return logo(game[side+"Logo"]);
+  const logos = game[side+"Logos"] || [];
+  if(!logos.length) return logo("");
+  return `<span class="team-logos${logos.length>1 ? " multi" : ""}">${logos.map(item =>
+    `<img class="team-logo" src="${escapeHtml(item.url)}" alt="${escapeHtml(item.club)}" title="${escapeHtml(item.club)}" onerror="this.style.display='none'">`).join("")}</span>`;
 }
 
 function escapeHtml(s){
@@ -1848,37 +2146,34 @@ function escapeHtml(s){
     .replaceAll('"',"&quot;");
 }
 
-function displayResult(result){
+function displayResult(result,sport="football"){
   const value = String(result || "").trim();
   if(!value || value === "-1--1" || value === "-1 - -1") return "–";
-  if(value === "0-0" || value === "0 - 0") return "–";
+  if(sport === "football" && (value === "0-0" || value === "0 - 0")) return "–";
   return value;
 }
 
 function groupByArena(games){
-  const map = new Map();
-
+  const groups = new Map();
   for(const game of games){
-    const key = game.cluster || game.arenaName || "Okänd arena";
-    if(!map.has(key)){
-      const dist = haversineKm(CURRENT_LOCATION.lat, CURRENT_LOCATION.lon, game.lat, game.lon);
-      map.set(key, {
-        name: key,
-        address: game.address,
-        lat: game.lat,
-        lon: game.lon,
-        dist,
-        games: []
-      });
+    const key = game.arenaKey;
+    const name = game.cluster || game.arenaName || "Okänd arena";
+    const dist = gameDistanceKm(game);
+    if(!groups.has(key)){
+      groups.set(key,{key,name,sport:game.sport,address:game.address,lat:game.lat,lon:game.lon,dist,games:[]});
     }
-    map.get(key).games.push(game);
+    const group = groups.get(key);
+    // For a dispersed cluster, anchor its active marker at the nearest playing rink.
+    if(dist < group.dist) Object.assign(group,{address:game.address,lat:game.lat,lon:game.lon,dist});
+    group.games.push(game);
   }
-
-  return [...map.values()]
-    .sort((a,b) => a.dist - b.dist || a.name.localeCompare(b.name, "sv"));
+  return [...groups.values()].sort((a,b) => a.dist - b.dist || a.name.localeCompare(b.name,"sv"));
 }
 
 function render(){
+  syncMatchListPosition();
+  document.getElementById("prevDay").disabled = allDates.indexOf(selectedDate) <= 0;
+  document.getElementById("nextDay").disabled = allDates.indexOf(selectedDate) >= allDates.length-1;
   const {main, sub} = fmtDate(selectedDate);
   const dateRelLabel = document.getElementById("dateRelLabel");
   const relText = fmtRelativeDate(selectedDate);
@@ -1888,12 +2183,10 @@ function render(){
   document.getElementById("dateSubLabel").textContent = sub;
   updateSortPills();
 
-  const games = visibleGamesForSelectedDate()
-    .sort((a,b) => gameDistanceKm(a) - gameDistanceKm(b) || a.time.localeCompare(b.time));
-
-  const displayGames = sortMode === "series"
-    ? games.filter(seriesFilterAllowsGame)
-    : games;
+  const displayGames = visibleGamesForSelectedDate();
+  if(sortMode === "place"){
+    displayGames.sort((a,b) => gameDistanceKm(a) - gameDistanceKm(b) || a.time.localeCompare(b.time));
+  }
 
   const arenas = groupByArena(displayGames);
 
@@ -1909,10 +2202,11 @@ function render(){
 }
 
 
-function openArenaOnMap(arenaName){
+function openArenaOnMap(arenaKey){
+  if(!map) return;
   const games = visibleGamesForSelectedDate();
   const arenas = groupByArena(games);
-  const arena = arenas.find(a => a.name === arenaName);
+  const arena = arenas.find(a => a.key === arenaKey);
 
   if(!arena || !Number.isFinite(arena.lat) || !Number.isFinite(arena.lon)){
     return;
@@ -1933,11 +2227,12 @@ function openArenaOnMap(arenaName){
 
 function renderList(arenas){
   scroll.innerHTML = "";
+  scroll.scrollTop = 0;
 
   if(!arenas.length){
     slot.querySelector(".group-title").textContent = "Inga matcher";
     slot.querySelector(".group-sub").textContent = "";
-    scroll.innerHTML = `<div class="empty">Inga fotbollsmatcher hittades för valt datum.</div>`;
+    scroll.innerHTML = `<div class="empty">Inga matcher i ${escapeHtml(sportName())} för valt datum och valda filter.</div>`;
     arenaHeaders = [];
     return;
   }
@@ -1952,10 +2247,15 @@ function renderList(arenas){
     const header = document.createElement("div");
     header.className = "arena-header";
     header.dataset.arenaHeader = arena.name;
+    header.dataset.groupSub = fmtKm(arena.dist);
+    header.dataset.arenaKey = arena.key;
     header.innerHTML = `
-      <div><a href="#" onclick="openArenaOnMap('${String(arena.name).replace(/'/g,"\\'")}');return false;" style="color:var(--link);text-decoration:none;">${escapeHtml(arena.name)}</a><small>${escapeHtml(arena.address || "")}</small></div>
+      <div><a href="#" data-open-arena class="arena-map-link">${escapeHtml(arena.name)}</a><small>${escapeHtml(arena.address || "")}</small></div>
       <div>${fmtKm(arena.dist)}</div>
     `;
+    header.querySelector("[data-open-arena]").addEventListener("click",ev=>{
+      ev.preventDefault(); openArenaOnMap(arena.key);
+    });
     frag.appendChild(header);
 
     arena.games.sort((a,b) => a.time.localeCompare(b.time));
@@ -1964,28 +2264,29 @@ function renderList(arenas){
       const article = document.createElement("article");
       article.className = "game";
       article.dataset.arena = arena.name;
+      article.dataset.sport = game.sport;
       article.dataset.time = game.time;
 
-      const resultText = displayResult(game.result);
-      const resultClass = (game.matchUrl ? "result link" : "result") + (game.status === "4" ? " status-4" : "");
-      const resultHtml = game.matchUrl
-        ? `<a href="${escapeHtml(absoluteUrl(game.matchUrl))}" style="color:var(--link);text-decoration:none;">${escapeHtml(resultText)}</a>`
-        : escapeHtml(resultText);
+      const resultText = displayResult(game.result,game.sport);
+      const matchUrl = absoluteUrl(game.matchUrl,game.sport);
+      const resultClass = (matchUrl ? "result link" : "result") + (game.sport === "football" && game.status === "4" ? " status-4" : "");
+      const resultHtml = linkedText(resultText,matchUrl);
 
       article.innerHTML = `
         <div class="game-top">
           <div class="game-time">${escapeHtml(game.time)}</div>
-          <div class="game-series"><a href="https://www.gbgfotboll.se/go-to/?ftid=${encodeURIComponent(game.seriesId || "")}" target="_blank" style="color:var(--link);text-decoration:none;">${escapeHtml(game.series)}</a></div>
+
+          <div class="game-series" title="${escapeHtml(game.series + (game.rinkLabel ? ' · ' + game.rinkLabel : ''))}">${linkedText(game.series,seriesLink(game),true)}${game.rinkLabel ? " · "+escapeHtml(game.rinkLabel) : ""}</div>
         </div>
         <div class="game-bottom">
           <div class="team home">
-            <span class="team-name">${escapeHtml(game.homeName)}</span>
-            ${logo(game.homeLogo)}
+            <span class="team-name" title="${escapeHtml(game.homeName)}">${escapeHtml(game.homeName)}</span>
+            ${gameLogos(game,"home")}
           </div>
           <div class="${resultClass}">${resultHtml}</div>
           <div class="team">
-            ${logo(game.awayLogo)}
-            <span class="team-name">${escapeHtml(game.awayName)}</span>
+            ${gameLogos(game,"away")}
+            <span class="team-name" title="${escapeHtml(game.awayName)}">${escapeHtml(game.awayName)}</span>
           </div>
         </div>
       `;
@@ -1999,17 +2300,19 @@ function renderList(arenas){
 
   scroll.appendChild(frag);
   arenaHeaders = [...scroll.querySelectorAll(".arena-header")];
-  lastScrollTop = 0;
+  scroll.scrollTop = 0;
+  updateStickyArena();
 }
 
 
 function renderSeriesList(seriesGroups){
   scroll.innerHTML = "";
+  scroll.scrollTop = 0;
 
   if(!seriesGroups.length){
     slot.querySelector(".group-title").textContent = "Inga matcher";
     slot.querySelector(".group-sub").textContent = "";
-    scroll.innerHTML = `<div class="empty">Inga fotbollsmatcher hittades för valt datum.</div>`;
+    scroll.innerHTML = `<div class="empty">Inga matcher i ${escapeHtml(sportName())} för valt datum och valda filter.</div>`;
     arenaHeaders = [];
     return;
   }
@@ -2024,42 +2327,48 @@ function renderSeriesList(seriesGroups){
     const header = document.createElement("div");
     header.className = "arena-header";
     header.dataset.arenaHeader = group.name;
+    header.dataset.groupSub = `${group.games.length} matcher`;
     header.innerHTML = `
-      <div><a href="https://www.gbgfotboll.se/go-to/?ftid=${encodeURIComponent(group.games[0]?.seriesId || "")}" target="_blank" style="color:var(--link);text-decoration:none;">${escapeHtml(group.name)}</a><small>${escapeHtml(group.meta || "")}</small></div>
+      <div> ${linkedText(group.name,group.url,true)}<small>${escapeHtml(group.meta || "")}</small></div>
       <div>${group.games.length} matcher</div>
     `;
     frag.appendChild(header);
 
-    group.games.sort((a,b) => a.time.localeCompare(b.time) || gameDistanceKm(a) - gameDistanceKm(b));
+    group.games.sort((a,b) => a.time.localeCompare(b.time) ||
+      a.homeName.localeCompare(b.homeName,"sv") ||
+      a.awayName.localeCompare(b.awayName,"sv") ||
+      a.arenaKey.localeCompare(b.arenaKey,"sv"));
 
     for(const game of group.games){
       const article = document.createElement("article");
       article.className = "game";
       article.dataset.arena = group.name;
+      article.dataset.arenaKey = game.arenaKey;
+      article.dataset.sport = game.sport;
       article.dataset.time = game.time;
 
-      const resultText = displayResult(game.result);
-      const resultClass = (game.matchUrl ? "result link" : "result") + (game.status === "4" ? " status-4" : "");
-      const resultHtml = game.matchUrl
-        ? `<a href="${escapeHtml(absoluteUrl(game.matchUrl))}" style="color:var(--link);text-decoration:none;">${escapeHtml(resultText)}</a>`
-        : escapeHtml(resultText);
+      const resultText = displayResult(game.result,game.sport);
+      const matchUrl = absoluteUrl(game.matchUrl,game.sport);
+      const resultClass = (matchUrl ? "result link" : "result") + (game.sport === "football" && game.status === "4" ? " status-4" : "");
+      const resultHtml = linkedText(resultText,matchUrl);
 
-      const arenaText = `${game.cluster || game.arenaName || ""} · ${fmtKm(gameDistanceKm(game))}`;
+      const arenaText = `${game.cluster || game.arenaName || ""}${game.rinkLabel ? " · " + game.rinkLabel : ""} · ${fmtKm(gameDistanceKm(game))}`;
 
       article.innerHTML = `
         <div class="game-top">
           <div class="game-time">${escapeHtml(game.time)}</div>
-          <div class="game-series">${escapeHtml(arenaText)}</div>
+
+          <div class="game-series" title="${escapeHtml(arenaText)}">${escapeHtml(arenaText)}</div>
         </div>
         <div class="game-bottom">
           <div class="team home">
-            <span class="team-name">${escapeHtml(game.homeName)}</span>
-            ${logo(game.homeLogo)}
+            <span class="team-name" title="${escapeHtml(game.homeName)}">${escapeHtml(game.homeName)}</span>
+            ${gameLogos(game,"home")}
           </div>
           <div class="${resultClass}">${resultHtml}</div>
           <div class="team">
-            ${logo(game.awayLogo)}
-            <span class="team-name">${escapeHtml(game.awayName)}</span>
+            ${gameLogos(game,"away")}
+            <span class="team-name" title="${escapeHtml(game.awayName)}">${escapeHtml(game.awayName)}</span>
           </div>
         </div>
       `;
@@ -2073,43 +2382,47 @@ function renderSeriesList(seriesGroups){
 
   scroll.appendChild(frag);
   arenaHeaders = [...scroll.querySelectorAll(".arena-header")];
-  lastScrollTop = 0;
+  scroll.scrollTop = 0;
+  updateStickyArena();
 }
 
 function updateHint(games, arenas){
   const hint = document.getElementById("hint");
   const locationName = CURRENT_LOCATION.name || "vald plats";
-
+  const failed = Object.keys(loadErrors).filter(sportAllowed);
+  const warning = failed.length ? " · Kunde inte läsa " + failed.map(s=>SPORT_LABEL[s]).join(" och ") : "";
   if(!games.length){
-    hint.textContent = `Inga fotbollsmatcher för valt datum och inom valt maxavstånd till ${locationName}`;
+    hint.textContent = `Inga matcher i ${sportName()} för valt datum och filter${warning}`;
   } else {
     const sortText = sortMode === "series" ? "serie" : `avstånd till ${locationName}`;
-    hint.textContent = `Visar ${games.length} matcher på ${arenas.length} arenor, sorterat på ${sortText}`;
+    hint.textContent = `Visar ${games.length} ${sportMode === "hockey" ? "hockeymatcher" : "fotbollsmatcher"} på ${arenas.length} arenor · ${sortText}${warning}`;
   }
+  hint.title = hint.textContent;
 }
 
 function updateStickyArena(){
-  if(!arenaHeaders.length) return;
+  if(!arenaHeaders.length || document.body.classList.contains("map-view")) return;
 
-  const st = scroll.scrollTop;
-  const dir = (st > lastScrollTop) ? "down" : "up";
-  lastScrollTop = st;
-
-  const stickyBottom = slot.getBoundingClientRect().bottom;
+  // The current group is the last in-list header that has reached the
+  // top edge of the independent scroll container, in either direction.
+  const listTop = scroll.getBoundingClientRect().top;
   let active = arenaHeaders[0];
-
   for(const hdr of arenaHeaders){
-    if(hdr.getBoundingClientRect().top <= stickyBottom + 1){
+    if(hdr.getBoundingClientRect().top <= listTop + 1){
       active = hdr;
+    } else {
+      break;
     }
   }
 
   const arenaName = active.dataset.arenaHeader;
-  if(arenaName && arenaName !== currentArena){
+  const sub = active.dataset.groupSub || "";
+  const titleEl = slot.querySelector(".group-title");
+  const subEl = slot.querySelector(".group-sub");
+  if(arenaName && (arenaName !== titleEl.textContent || sub !== subEl.textContent)){
     currentArena = arenaName;
-    const sub = active.querySelector("div:last-child")?.textContent || "";
-    slot.querySelector(".group-title").textContent = arenaName;
-    slot.querySelector(".group-sub").textContent = sub;
+    titleEl.textContent = arenaName;
+    subEl.textContent = sub;
   }
 }
 
@@ -2128,7 +2441,7 @@ function initMap(){
     fillColor: "#dc2626",
     fillOpacity: 0.25,
     weight: 3
-  }).addTo(map).bindPopup(`<b>${CURRENT_LOCATION.name}</b><br>Aktuell plats`);
+  }).addTo(map).bindPopup(`<b>${escapeHtml(CURRENT_LOCATION.name)}</b><br>Aktuell plats`);
 
   arenaLayer = L.markerClusterGroup({
     showCoverageOnHover:false,
@@ -2139,34 +2452,35 @@ function initMap(){
 }
 
 function allKnownArenas(){
-  const byCluster = new Map();
-
+  const byArena = new Map();
+  if(sportAllowed("hockey")){
+    for(const item of hockeyArenaLocations){
+      byArena.set(item.key,{...item,sport:"hockey",active:false,games:0});
+    }
+  }
+  // Existing football behaviour: arenas observed in the available match file.
   for(const game of allGames){
-    if(!game.cluster || !Number.isFinite(game.lat) || !Number.isFinite(game.lon)) continue;
-
-    if(!byCluster.has(game.cluster)){
-      byCluster.set(game.cluster, {
-        name: game.cluster,
-        address: game.address,
-        lat: game.lat,
-        lon: game.lon,
-        active: false,
-        games: 0
+    if(!sportAllowed(game.sport)) continue;
+    if(!byArena.has(game.arenaKey)){
+      byArena.set(game.arenaKey,{
+        key:game.arenaKey,name:game.cluster || game.arenaName,
+        address:game.address,lat:game.lat,lon:game.lon,sport:game.sport,active:false,games:0
       });
     }
   }
-
-  return [...byCluster.values()];
+  return [...byArena.values()];
 }
 
 
-function goToArenaFromMap(arenaName){
+function goToArenaFromMap(arenaKey){
+  const targetSelector = sortMode === "series" ? ".game" : ".arena-header";
   document.body.classList.remove("map-view");
   document.getElementById("mapWrap").classList.remove("open");
+  syncMatchListPosition();
 
   setTimeout(() => {
-    const hdr = [...scroll.querySelectorAll(".arena-header")]
-      .find(x => x.dataset.arenaHeader === arenaName);
+    const hdr = [...scroll.querySelectorAll(targetSelector)]
+      .find(x => x.dataset.arenaKey === arenaKey);
 
     if(hdr){
       const scrollRect = scroll.getBoundingClientRect();
@@ -2191,11 +2505,13 @@ function renderMap(activeArenas, preserveView=false){
   arenaLayer.clearLayers();
   updateMaxDistanceRing();
 
-  const activeNames = new Set(activeArenas.map(a => a.name));
+  const activeByKey = new Map(activeArenas.map(a => [a.key,a]));
   const showAll = showAllArenas.checked;
 
   const arenas = showAll
-    ? allKnownArenas().map(a => ({...a, active: activeNames.has(a.name)}))
+    ? allKnownArenas().map(a => activeByKey.has(a.key)
+      ? {...activeByKey.get(a.key),active:true,games:activeByKey.get(a.key).games.length}
+      : a)
     : activeArenas.map(a => ({...a, active:true, games:a.games.length}));
 
   const bounds = [[CURRENT_LOCATION.lat, CURRENT_LOCATION.lon]];
@@ -2203,7 +2519,7 @@ function renderMap(activeArenas, preserveView=false){
   for(const arena of arenas){
     if(!Number.isFinite(arena.lat) || !Number.isFinite(arena.lon)) continue;
 
-    const color = arena.active ? "#16a34a" : "#64748b";
+    const color = arena.active ? (arena.sport === "hockey" ? "#2563eb" : "#16a34a") : "#64748b";
     const fillOpacity = arena.active ? 0.85 : 0.35;
 
     const marker = L.circleMarker([arena.lat, arena.lon], {
@@ -2215,11 +2531,11 @@ function renderMap(activeArenas, preserveView=false){
     });
 
     const dist = fmtKm(haversineKm(CURRENT_LOCATION.lat, CURRENT_LOCATION.lon, arena.lat, arena.lon));
-    const activeArenaInfo = activeArenas.find(a => a.name === arena.name);
+    const activeArenaInfo = activeByKey.get(arena.key);
     const gameCount = activeArenaInfo ? activeArenaInfo.games.length : 0;
 
     const gamesText = gameCount > 0
-      ? `<br>${gameCount} matcher valt datum<br><a href="#" onclick="goToArenaFromMap('${String(arena.name).replace(/'/g,"\\'")}');return false;">Visa matcher i listan</a>`
+      ? `<br>${gameCount} matcher valt datum<br><a href="#" onclick="goToArenaFromMap(${escapeHtml(JSON.stringify(arena.key))});return false;">Visa matcher i listan</a>`
       : `<br>Ingen match valt datum`;
 
     marker.bindPopup(`
@@ -2229,7 +2545,7 @@ function renderMap(activeArenas, preserveView=false){
       ${gamesText}
     `);
 
-    marker.bindTooltip(arena.name, {
+    marker.bindTooltip(escapeHtml(arena.name), {
       permanent:true,
       direction:"right",
       offset:[8,0],
@@ -2247,68 +2563,192 @@ function renderMap(activeArenas, preserveView=false){
   }
 }
 
-async function loadGames(){
-  const response = await fetch(DATA_URL, { cache:"no-store" });
-  if(!response.ok) throw new Error(`Kunde inte läsa ${DATA_URL}: ${response.status}`);
+async function csvFile(url, required){
+  const response = await fetch(url,{cache:"no-store"});
+  if(!response.ok) throw new Error(`Kunde inte läsa ${url}: ${response.status}`);
+  const rows = parseCSV((await response.text()).replace(/^\uFEFF/,""));
+  if(!rows.length) throw new Error(`${url} är tom`);
+  const header = rows[0].map(h=>h.trim());
+  const missing = required.filter(h=>!header.includes(h));
+  if(missing.length) throw new Error(`${url} saknar kolumner: ${missing.join(", ")}`);
+  return rows.slice(1).map(row=>Object.fromEntries(header.map((h,i)=>[h,(row[i] || "").trim()])));
+}
 
-  const text = await response.text();
-  const rows = parseCSV(text);
+function validCoordinates(lat,lon){
+  return Number.isFinite(lat) && Number.isFinite(lon) &&
+    lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180 && !(lat===0 && lon===0);
+}
+function coordinate(value){
+  const text=String(value ?? "").trim();
+  return text === "" ? NaN : Number(text.replace(",","."));
+}
+function validDate(date){ return /^\d{4}-\d{2}-\d{2}$/.test(date || ""); }
 
-  if(!rows.length) throw new Error("football_games.csv är tom");
+async function loadFootballGames(){
+  const rows = await csvFile(DATA_URL,[REQUIRED.date, REQUIRED.time, REQUIRED.series,
+    REQUIRED.homeName, REQUIRED.awayName, REQUIRED.cluster, REQUIRED.lat, REQUIRED.lon]);
+  const games = rows.map(row=>{
+    const game = Object.fromEntries(Object.entries(REQUIRED).map(([field,column])=>[field,row[column] || ""]));
+    return {...game,sport:"football",arenaKey:"football:"+game.cluster,
+      lat:coordinate(game.lat),lon:coordinate(game.lon)};
+  }).filter(g=>validDate(g.date) && g.time && g.cluster && validCoordinates(g.lat,g.lon));
+  console.info(`[LocalSport] Fotboll: ${games.length}/${rows.length} matcher med arena`);
+  return {games,dates:rows.map(r=>r[REQUIRED.date]).filter(validDate)};
+}
 
-  const header = rows[0].map(h => h.trim());
-  const index = Object.fromEntries(header.map((h,i) => [h,i]));
-
-  function col(row, name){
-    const i = index[name];
-    return i === undefined ? "" : (row[i] || "").trim();
+function localLogoPath(name){
+  const text=String(name || "").trim();
+  if(!text) return "";
+  const parts=text.split("/");
+  if(parts.some(part=>!part || part==="." || part===".." || /[\\]/.test(part))) return "";
+  if(!/\.(png|jpe?g|webp|svg|gif)$/i.test(parts.at(-1))) parts[parts.length-1]+=".png";
+  return "./logos/"+parts.map(encodeURIComponent).join("/");
+}
+function clubKey(name){
+  return String(name || "").trim().normalize("NFC").toLocaleLowerCase("sv");
+}
+function memberLogos(names,clubLogos){
+  const result=[];
+  const seen=new Set();
+  for(const club of String(names||"").split(",").map(x=>x.trim()).filter(Boolean)){
+    const url=clubLogos.get(clubKey(club));
+    if(url && !seen.has(url)){result.push({club,url});seen.add(url);}
   }
+  return result;
+}
+async function loadHockeyClubLogos(clubs){
+  try{
+    const response=await fetch(HOCKEY_LOGOS_URL,{cache:"no-store"});
+    if(!response.ok) throw new Error("HTTP "+response.status);
+    const data=JSON.parse(await response.text());
+    if(!data.logos || typeof data.logos !== "object") throw new Error("Ogiltigt logotypregister");
+    const result=new Map();
+    for(const [club,path] of Object.entries(data.logos)){
+      if(typeof path !== "string" || !path.startsWith("logos/")) continue;
+      const parts=path.split("/");
+      if(parts.some(part=>!part || part==="." || part===".." || /[\\]/.test(part))) continue;
+      result.set(clubKey(club),"./"+parts.map(encodeURIComponent).join("/"));
+    }
+    console.info(`[LocalSport] Hockeylogotyper: ${result.size}/${clubs.length} i byggt logotypregister`);
+    return result;
+  }catch(err){
+    // Support opening the source tree directly; the normal _site build
+    // always supplies the verified manifest.
+    console.warn("[LocalSport] Saknar byggt hockeylogotypregister; använder Clubs.txt",err);
+    return new Map(clubs.map(row=>[clubKey(row.Club_Org),localLogoPath(row.logo_name)]));
+  }
+}
+function hockeyArenaRecord(row){
+  const number=row.Arena_Nbr;
+  const cluster=row.Cluster_Nbr;
+  const name=row.ArenaCluster || row.PreferedName || row.Arena;
+  return {key:cluster ? "hockey:cluster:"+cluster : "hockey:arena:"+number,
+    number, name, rink:row.PreferedName || row.Arena, city:row.City || "",
+    address:[row.Address,row.City && !(row.Address||"").toLocaleLowerCase("sv").includes(row.City.toLocaleLowerCase("sv")) ? row.City : ""].filter(Boolean).join(", "),
+    lat:coordinate(row.Lat),lon:coordinate(row.Long),active:!(row.Active||"").toUpperCase().startsWith("NOK")};
+}
 
-  allGames = rows.slice(1).map(row => {
-    const lat = Number(col(row, REQUIRED.lat).replace(",", "."));
-    const lon = Number(col(row, REQUIRED.lon).replace(",", "."));
+async function loadHockeyGames(){
+  const [rows,arenas,clubs]=await Promise.all([
+    csvFile(HOCKEY_DATA_URL,["date","time","series_name","link_to_series","home_team","away_team","arena_nbr","arena","Lat","Long","home_club_list","away_club_list"]),
+    csvFile(HOCKEY_ARENAS_URL,["Arena_Nbr","Arena","Cluster_Nbr","ArenaCluster","Lat","Long","Active"]),
+    csvFile(HOCKEY_CLUBS_URL,["Club_Org","logo_name"])
+  ]);
+  const arenaIndex=new Map();
+  const locations=new Map();
+  for(const row of arenas){
+    const item=hockeyArenaRecord(row);
+    if(!item.number || !validCoordinates(item.lat,item.lon)) continue;
+    arenaIndex.set(item.number,item);
+    if(item.active && !locations.has(item.key)) locations.set(item.key,item);
+  }
+  hockeyArenaLocations=[...locations.values()];
+  const clubLogos=await loadHockeyClubLogos(clubs);
+  const games=[];
+  for(const row of rows){
+    const arena=arenaIndex.get(row.arena_nbr);
+    // Unknown or deliberately skipped venues must not create invalid map markers.
+    if(!arena || !validDate(row.date) || !row.time) continue;
+    const lat=coordinate(row.Lat),lon=coordinate(row.Long);
+    const rink=row.PreferedName || arena.rink || row.arena;
+    games.push({
+      sport:"hockey",date:row.date,time:row.time,series:row.series_name,
+      seriesUrl:row.link_to_series,adminHost:row.admin_host || "",
+      status:row.status || "",matchUrl:row.result_link || "",
+      homeName:row.home_team,awayName:row.away_team,
+      homeClubs:row.home_club_list,awayClubs:row.away_club_list,
+      homeLogos:memberLogos(row.home_club_list,clubLogos),
+      awayLogos:memberLogos(row.away_club_list,clubLogos),
+      result:row.result || "",arenaName:rink,cluster:arena.name,
+      rinkLabel:rink !== arena.name ? rink : "",
+      arenaKey:arena.key,address:arena.address,
+      lat:validCoordinates(lat,lon) ? lat : arena.lat,
+      lon:validCoordinates(lat,lon) ? lon : arena.lon
+    });
+  }
+  console.info(`[LocalSport] Ishockey: ${games.length}/${rows.length} matcher med arena-ID; ${hockeyArenaLocations.length} arenaplatser`);
+  return {games,dates:rows.map(r=>r.date).filter(validDate)};
+}
 
-    return {
-      date: col(row, REQUIRED.date),
-      time: col(row, REQUIRED.time),
-      seriesMatchAssId: col(row, REQUIRED.seriesMatchAssId),
-      series: col(row, REQUIRED.series),
-      seriesId: col(row, REQUIRED.seriesId),
-      seriesGenderId: col(row, REQUIRED.seriesGenderId),
-      seriesAgeId: col(row, REQUIRED.seriesAgeId),
-      matchId: col(row, REQUIRED.matchId),
-      status: col(row, REQUIRED.status),
-      matchUrl: col(row, REQUIRED.matchUrl),
-      homeName: col(row, REQUIRED.homeName),
-      homeLogo: col(row, REQUIRED.homeLogo),
-      awayName: col(row, REQUIRED.awayName),
-      awayLogo: col(row, REQUIRED.awayLogo),
-      result: col(row, REQUIRED.result),
-      arenaName: col(row, REQUIRED.arenaName),
-      cluster: col(row, REQUIRED.cluster),
-      address: col(row, REQUIRED.address),
-      safe: col(row, REQUIRED.safe),
-      lat,
-      lon
-    };
-  }).filter(g =>
-    g.date &&
-    g.time &&
-    g.cluster &&
-    Number.isFinite(g.lat) &&
-    Number.isFinite(g.lon)
-  );
+let gameDatesBySport={football:[],hockey:[]};
 
-  allDates = [...new Set(allGames.map(g => g.date))].sort();
+function todayStockholm(){
+  const parts=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Stockholm",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+  const byType=Object.fromEntries(parts.map(p=>[p.type,p.value]));
+  return `${byType.year}-${byType.month}-${byType.day}`;
+}
 
-  const today = new Date().toISOString().slice(0,10);
-  selectedDate = allDates.includes(today) ? today : (allDates[0] || "");
-
-  if(!selectedDate){
-    throw new Error("Inga matcher med datum hittades");
+function rebuildDates(){
+  const today=todayStockholm();
+  const dates=[...new Set(Object.keys(gameDatesBySport).filter(sportAllowed)
+    .flatMap(s=>gameDatesBySport[s]))].sort();
+  // Hockey navigation includes empty dates BETWEEN matches (e.g. 1 January).
+  if(sportAllowed("hockey") && gameDatesBySport.hockey.length && dates.length){
+    const first=new Date(dates[0]+"T00:00:00Z");
+    const last=new Date(dates.at(-1)+"T00:00:00Z");
+    const span=Math.round((last-first)/86400000);
+    if(span >= 0 && span <= 366){
+      allDates=Array.from({length:span+1},(_,i)=>new Date(first.getTime()+i*86400000).toISOString().slice(0,10));
+    } else { allDates=dates; }
+  } else { allDates=dates; }
+  if(!allDates.length) allDates=[today];
+  if(!allDates.includes(selectedDate)){
+    selectedDate=allDates.includes(today) ? today :
+      (allDates.find(d=>d>=today) || allDates.at(-1));
   }
 }
 
+async function loadGames(){
+  loadErrors={};allGames=[];gameDatesBySport={football:[],hockey:[]};
+  const results=await Promise.allSettled([loadFootballGames(),loadHockeyGames()]);
+  for(const [i,sport] of ["football","hockey"].entries()){
+    const item=results[i];
+    if(item.status==="fulfilled"){
+      allGames.push(...item.value.games);
+      gameDatesBySport[sport]=item.value.dates;
+    } else {
+      console.warn(`[LocalSport] ${sport} kunde inte läsas`,item.reason);
+      loadErrors[sport]=String(item.reason?.message || item.reason);
+    }
+  }
+  rebuildDates();
+}
+
+
+document.getElementById("sportSetting").addEventListener("change",ev=>{
+  if(!Object.hasOwn(SPORT_LABEL,ev.target.value)) return;
+  sportMode = ev.target.value;
+  localStorage.setItem(SETTINGS_SPORT_KEY,sportMode);
+  if(locationPickerActive) stopLocationPickerMap();
+  rebuildDates();
+  syncSettingsPanel();
+  render();
+});
+
+document.getElementById("teamSetting").addEventListener("input",ev=>{
+  teamSearch = ev.target.value;
+  render();
+});
 
 document.getElementById("sortPlaceBtn").addEventListener("click", () => {
   sortMode = "place";
@@ -2325,7 +2765,6 @@ document.getElementById("prevDay").addEventListener("click", () => {
   if(idx > 0){
     selectedDate = allDates[idx-1];
     render();
-    updateDynamicHeaderLayout();
   }
 });
 
@@ -2341,6 +2780,7 @@ document.getElementById("homeBtn").addEventListener("click", () => {
   if(locationPickerActive) stopLocationPickerMap();
   document.body.classList.remove("map-view");
   document.getElementById("mapWrap").classList.remove("open");
+  syncMatchListPosition();
 });
 
 document.getElementById("mapBtn").addEventListener("click", () => {
@@ -2368,6 +2808,7 @@ document.getElementById("mapBtn").addEventListener("click", () => {
 document.getElementById("closeMapBtn").addEventListener("click", () => {
   document.body.classList.remove("map-view");
   document.getElementById("mapWrap").classList.remove("open");
+  syncMatchListPosition();
 });
 
 
@@ -2406,10 +2847,11 @@ document.getElementById("locationSetting").addEventListener("change", (ev) => {
     return;
   }
 
-  const cluster = clusterLocations.find(item => item.name === value);
+  const cluster = clusterLocations.find(item => item.id === value);
   if(cluster){
     const saved = {
       type: "cluster",
+      id: cluster.id,
       name: cluster.name,
       lat: cluster.lat,
       lon: cluster.lon,
@@ -2467,16 +2909,24 @@ scroll.addEventListener("scroll", updateStickyArena, { passive:true });
 
 (async function boot(){
   try{
-    initMap();
+    try { initMap(); } catch(err){
+      console.warn("Kartan kunde inte starta",err);
+      map = null;
+      document.getElementById("mapBtn").disabled = true;
+      document.getElementById("mapBtn").title = "Kartan kunde inte laddas";
+    }
     await loadGames();
     await loadSeriesRanking();
     loadSeriesFilterSettings();
+    loadHockeySeriesSettings();
     buildSeriesSettingsTree();
+    buildHockeySeriesTree();
+    syncSettingsPanel();
     await buildLocationOptions();
     render();
   } catch(err){
     console.error(err);
-    document.getElementById("hint").textContent = "Kunde inte läsa football_games.csv";
+    document.getElementById("hint").textContent = "Kunde inte läsa matchdata";
     scroll.innerHTML = `<div class="empty">${escapeHtml(err.message)}</div>`;
     slot.querySelector(".group-title").textContent = "Fel";
     slot.querySelector(".group-sub").textContent = "";
