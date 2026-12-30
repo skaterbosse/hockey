@@ -7,6 +7,8 @@ Supports:
  - Offline test mode (-tf) with local HTML files
  - Shallow mode (-sh) to skip admin_host iterations when -ah null is used
  - Robust error handling: skip failing pages but abort after 3 consecutive errors
+ - Optional dynamic deep order (--deep-order dynamic), using the season
+   catalogue and the matches already fetched for each date.
  - Förstärkt loggning till ./logs/
 
 Alt A-kolumnformat:
@@ -39,6 +41,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 import html as ihtml
 import difflib
+import csv
+from collections import Counter, defaultdict
 
 BASE_URL = "https://stats.swehockey.se"
 
@@ -105,6 +109,131 @@ ADMIN_FETCH_ORDER: List[Tuple[str, str]] = [
     ("Medelpads Ishockeyförbund", "10"),
     ("Hallands Ishockeyförbund", "7"),
 ]
+
+# Season-volume order estimated from the 2026/27 October-February match files.
+# Used as a tie-breaker/fallback ONLY in dynamic mode; all 28 hosts remain.
+SEASON_FALLBACK_CODES = (
+    "96", "15", "14", "3", "93", "17", "20", "6", "90", "5", "18", "13",
+    "94", "95", "16", "2", "23", "8", "12", "1", "21", "9", "11", "4",
+    "22", "19", "10", "7",
+)
+HOST_CODE_BY_NAME = {name.casefold(): code for code, name in ADMIN_HOSTS.items()}
+HOST_CODE_BY_NAME["dalarnas ishockeyförbund"] = "3"
+FETCH_STATS = Counter()  # actual HTTP attempts / success / failure, not local reads
+
+
+def series_id(link: str) -> str:
+    """Same identity convention as updateHockeySeriesCatalog: numeric ID."""
+    match = re.search(r"/(\d+)$", (link or "").split("?")[0].rstrip("/"))
+    return match.group(1) if match else ""
+
+
+def series_key(name: str, link: str) -> Tuple[str, str]:
+    clean = (link or "").split("?")[0].rstrip("/")
+    sid = series_id(clean)
+    return (("id:" + sid) if sid else clean, normalize_ws(name))
+
+
+def host_code(name: str) -> str:
+    return HOST_CODE_BY_NAME.get(normalize_ws(name).casefold(), "")
+
+
+def explicit_hosts(name: str) -> set:
+    folded = normalize_ws(name).casefold()
+    return {code for label, code in HOST_CODE_BY_NAME.items()
+            if re.search(r"(?<!\w)" + re.escape(label) + r"(?!\w)", folded)}
+
+
+class DeepOrderPlanner:
+    """Predict administrators for ordering ONLY, never for assigning a game."""
+
+    def __init__(self, rows=()):
+        self.by_key = defaultdict(list)
+        self.by_id = defaultdict(set)
+        self.season_counts = Counter()
+        for row in rows:
+            key = series_key(row["SerieName"], row["SerieLink"])
+            self.by_key[key].append(row)
+            sid = series_id(row["SerieLink"]) or row.get("SerieId", "")
+            code = host_code(row["AdminHost"])
+            if sid and code:
+                self.by_id[sid].add(code)
+        for row in rows:
+            code = self.predict(row["SerieName"], row["SerieLink"])
+            if code:
+                try:
+                    volume = int(row.get("Matchrader_manadsfiler") or 0)
+                    if volume <= 0:
+                        volume = int(row.get("Matchrader_senaste_fonster") or 0)
+                    self.season_counts[code] += max(0, volume)
+                except (ValueError, TypeError):
+                    pass
+
+    @classmethod
+    def load(cls, path: Path):
+        try:
+            with path.open(encoding="utf-8-sig", newline="") as f:
+                reader = csv.DictReader(f, delimiter=";")
+                required = {"SerieName", "SerieLink", "AdminHost", "Scope",
+                            "Region", "District"}
+                if not required.issubset(reader.fieldnames or []):
+                    raise ValueError("missing required catalogue columns")
+                rows = list(reader)
+                if not rows or any(None in r or any(v is None for v in r.values()) for r in rows):
+                    raise ValueError("empty or malformed catalogue")
+            planner = cls(rows)
+            log(f"Deep order: loaded {len(rows)} catalogue entries from {path}")
+            return planner
+        except (OSError, ValueError, UnicodeError, csv.Error) as exc:
+            # Even without a catalogue, use explicit series names + fallback;
+            # never reduce the set of authorities that can be queried.
+            log(f"⚠️ Deep order: catalogue unavailable ({exc}); using series names and fallback ranking")
+            return cls()
+
+    def predict(self, name: str, link: str) -> str:
+        rows = self.by_key.get(series_key(name, link), [])
+        verified = {host_code(r["AdminHost"]) for r in rows} - {""}
+        if len(verified) == 1:
+            return next(iter(verified))
+        if len(verified) > 1:
+            return ""  # conflicting known administrators; do not guess
+        explicit = explicit_hosts(name)
+        if len(explicit) == 1:
+            return next(iter(explicit))
+        if len(explicit) > 1:
+            return ""
+        hints = set()
+        for row in rows:
+            code = host_code(row.get("District", ""))
+            if not code and row.get("Scope") == "Regional":
+                code = host_code(row.get("Region", ""))
+            if not code and row.get("Scope") == "Nationell":
+                code = "90"
+            if code:
+                hints.add(code)
+        if len(hints) == 1:
+            return next(iter(hints))
+        if len(hints) > 1:
+            return ""
+        # One numeric ID can cover several groups. This is just a weak
+        # ordering hint, never a substitute for checking the real host page.
+        known_id = self.by_id.get(series_id(link), set())
+        if len(known_id) == 1:
+            return next(iter(known_id))
+        return ""
+
+    def plan(self, games: List[Game]):
+        expected = Counter(self.predict(g.series_name, g.series_link)
+                           for g in games if not g.admin_host)
+        fallback_rank = {code: i for i, code in enumerate(SEASON_FALLBACK_CODES)}
+        legacy_rank = {code: i for i, (_, code) in enumerate(ADMIN_FETCH_ORDER)}
+        order = sorted(ADMIN_FETCH_ORDER, key=lambda pair: (
+            -expected[pair[1]], -self.season_counts[pair[1]],
+            fallback_rank.get(pair[1], len(fallback_rank)),
+            legacy_rank[pair[1]],
+        ))
+        return order, expected
+
 
 # === Enkel fil-loggning ===
 LOG_FH = None  # type: Optional[object]
@@ -208,6 +337,11 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
     p.add_argument("-ton", dest="test_online", action="store_true", help="Also run online tests if all offline PASS")
     p.add_argument("-td", dest="test_dir", help="Test directory with offline HTML files")
     p.add_argument("-sh", dest="shallow", action="store_true", help="Shallow mode: with -ah null, skip host iterations")
+    p.add_argument("--deep-order", choices=("legacy", "dynamic"), default="legacy",
+                   help="Order authorities by predicted matches for each date (dynamic) or keep the original order (legacy).")
+    p.add_argument("--series-catalog", type=Path,
+                   default=Path(__file__).resolve().parents[1] / "data/HockeySeriesCatalog.csv",
+                   help="Season catalogue for dynamic deep search")
     p.add_argument("-cid", dest="case_id", help="Test case ID (used by test-runner)", default=None)
 
     args = p.parse_args(argv)
@@ -261,13 +395,16 @@ def fetch_online_html(date: str, admin_host: str) -> str:
     last_err = None
     for attempt in range(1, 4):
         try:
+            FETCH_STATS["attempts"] += 1
             log(f"📡 Hämtar {url} (försök {attempt}/3)")
             req = urllib.request.Request(url, headers=headers)
             with urllib.request.urlopen(req, timeout=30, context=ctx) as resp:
                 data = resp.read()
+                FETCH_STATS["success"] += 1
                 log(f"✅ Lyckad fetch {url} (bytes={len(data)})")
                 return data.decode("utf-8", errors="replace")
         except Exception as e:
+            FETCH_STATS["failed"] += 1
             last_err = e
             log(f"⚠️ Fetch-fel (försök {attempt}/3) för {url}: {e}")
     log(f"❌ Permanent fetch-fel efter 3 försök för {url}")
@@ -355,6 +492,29 @@ def game_match(master: Game, candidate: Game) -> bool:
     return time_ok and arena_ok and not both_missing
 
 
+def match_id(game: Game) -> str:
+    # Result links can be absent, or differ by endpoint (Events/Live/etc).
+    match = re.search(r"/Game/[^/]+/(\d+)(?:[/?#]|$)",
+                      game.result_link or "", flags=re.IGNORECASE)
+    return match.group(1) if match else ""
+
+
+def dynamic_match(master: Game, candidate: Game) -> bool:
+    """Avoid cross-series matches when changing host order."""
+    a, b = match_id(master), match_id(candidate)
+    if a and b:
+        return (a == b and master.date == candidate.date
+                and master.home_team == candidate.home_team
+                and master.away_team == candidate.away_team)
+    if master.series_name and candidate.series_name:
+        if normalize_ws(master.series_name) != normalize_ws(candidate.series_name):
+            return False
+    a, b = series_id(master.series_link), series_id(candidate.series_link)
+    if a and b and a != b:
+        return False
+    return game_match(master, candidate)
+
+
 def load_html(date: str, admin_host: str, test_dir: Optional[str], offline_only: bool, debug: bool) -> Optional[str]:
     """
     Returnerar:
@@ -413,7 +573,9 @@ def process_date_for_admin(date: str, admin_host: str, test_dir: Optional[str], 
     return games
 
 
-def fill_admin_hosts_for_date(date: str, games: List[Game], test_dir: Optional[str], offline_only: bool, debug: bool) -> None:
+def fill_admin_hosts_for_date(date: str, games: List[Game], test_dir: Optional[str],
+                              offline_only: bool, debug: bool,
+                              planner: Optional[DeepOrderPlanner] = None) -> None:
     if not games:
         log(f"ℹ️ Hoppar över admin_host-fyllnad för {date} – inga master-matcher")
         return
@@ -423,12 +585,23 @@ def fill_admin_hosts_for_date(date: str, games: List[Game], test_dir: Optional[s
 
     log(f"🔍 Startar admin_host-fyllnad för {date}, matcher utan host={len(remaining_idx)}")
 
-    for host_name, host_code in ADMIN_FETCH_ORDER:
+    order = ADMIN_FETCH_ORDER
+    expected = Counter()
+    if planner is not None:
+        order, expected = planner.plan(games)
+        predicted = len(remaining_idx) - expected[""]
+        estimates = ", ".join(f"{code}:{expected[code]}" for _, code in order if expected[code])
+        log(f"Deep order {date}: predicted={predicted}/{len(remaining_idx)}, unknown={expected['']}")
+        log(f"Deep order estimates {date}: {estimates or '(none)'}")
+        log(f"Deep order fallback {date}: " + ",".join(code for _, code in order if not expected[code]))
+
+    for host_name, host_code in order:
         if not remaining_idx:
             break
 
         iteration += 1
-        log(f"📡 Iteration {iteration}: admin_host={host_code} ({host_name})")
+        log(f"📡 Iteration {iteration}: admin_host={host_code} ({host_name})"
+            + (f", expected={expected[host_code]}" if planner is not None else ""))
 
         html = load_html(date, host_code, test_dir, offline_only, debug)
 
@@ -442,14 +615,20 @@ def fill_admin_hosts_for_date(date: str, games: List[Game], test_dir: Optional[s
         # Matchning mot master-listan
         matched = 0
         for hg in host_games:
-            for i in list(remaining_idx):
-                if game_match(games[i], hg):
-                    games[i].admin_host = host_name
-                    games[i].iteration_fetched = iteration
-                    games[i].shallow_flag = 1
-                    matched += 1
-                    remaining_idx.remove(i)
-                    break
+            if planner is None:
+                # Preserve the old matching and iteration behaviour for legacy callers/tests.
+                i = next((i for i in list(remaining_idx) if game_match(games[i], hg)), None)
+            else:
+                candidates = [i for i in sorted(remaining_idx) if dynamic_match(games[i], hg)]
+                gid = match_id(hg)
+                exact = [i for i in candidates if gid and match_id(games[i]) == gid]
+                i = next(iter(exact or candidates), None)
+            if i is not None:
+                games[i].admin_host = host_name
+                games[i].iteration_fetched = iteration
+                games[i].shallow_flag = 1
+                matched += 1
+                remaining_idx.remove(i)
 
         log(f"   🔎 Matchade {matched} matcher")
 
@@ -461,6 +640,10 @@ def fill_admin_hosts_for_date(date: str, games: List[Game], test_dir: Optional[s
 
     if remaining_idx:
         log(f"⚠️ {len(remaining_idx)} matcher saknar fortfarande admin_host efter {iteration} iterationer")
+    if planner is not None:
+        log(f"Deep result {date}: host_pages={iteration}/{len(order)}, "
+            f"mapped={len(games)-len(remaining_idx)}/{len(games)}, "
+            f"unmapped={len(remaining_idx)}, skipped_hosts={len(order)-iteration}")
 
 
 def offline_fill_admin_hosts_for_date(date: str, games: List[Game], base_html_dir: Path) -> None:
@@ -814,16 +997,29 @@ def main(argv: List[str]) -> int:
     if offline_only:
         log("🌐 OFFLINE_ONLY=1 – försöker ENDAST använda lokala HTML-filer")
 
+    FETCH_STATS.clear()
+    planner = None
+    if admin_host == "null" and not args.shallow:
+        log(f"Deep order mode: {args.deep_order}")
+        if args.deep_order == "dynamic":
+            planner = DeepOrderPlanner.load(args.series_catalog)
+
     games_by_date: Dict[str, List[Game]] = {}
+
+    def fetch_summary():
+        log(f"HTTP summary: attempts={FETCH_STATS['attempts']}, "
+            f"success={FETCH_STATS['success']}, failed={FETCH_STATS['failed']}, "
+            f"dates_written={len(games_by_date)}")
 
     consec_errors = 0
     for d in daterange(start_date, end_date):
         date_s = d.strftime("%Y-%m-%d")
+        attempts_before = FETCH_STATS["attempts"]
         try:
             if admin_host == "null":
                 games = process_date_for_admin(date_s, "null", args.test_dir, offline_only, debug)
                 if not args.shallow:
-                    fill_admin_hosts_for_date(date_s, games, args.test_dir, offline_only, debug)
+                    fill_admin_hosts_for_date(date_s, games, args.test_dir, offline_only, debug, planner)
                 games_by_date[date_s] = games
             else:
                 games = process_date_for_admin(date_s, admin_host, args.test_dir, offline_only, debug)
@@ -835,10 +1031,14 @@ def main(argv: List[str]) -> int:
             consec_errors += 1
             if consec_errors >= 3:
                 log("❌ 3 konsekutiva fetch-fel – avbryter.")
+                fetch_summary()
                 return 1
             continue
+        finally:
+            log(f"HTTP date {date_s}: attempts={FETCH_STATS['attempts']-attempts_before}")
 
     sort_and_write(games_by_date, args.out_file)
+    fetch_summary()
     return 0
 
 

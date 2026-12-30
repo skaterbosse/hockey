@@ -42,8 +42,11 @@ trap 'rm -rf -- "$STAGE"' EXIT
 if [[ -n "$RAW_FILE" ]]; then
   cp "$RAW_FILE" "$STAGE/raw.csv"
 else
-  echo "Hockey (deep): $START – $END"
-  "$PYTHON" scripts/getGames.py -sd "$START" -ed "$END" -ah null -f "$STAGE/raw.csv" 2>&1 | tee "$STAGE/fetch.log"
+  DEEP_ORDER="${LOCALSPORT_DEEP_ORDER:-dynamic}"
+  echo "Hockey (deep, $DEEP_ORDER): $START – $END"
+  "$PYTHON" scripts/getGames.py -sd "$START" -ed "$END" -ah null \
+    --deep-order "$DEEP_ORDER" --series-catalog data/HockeySeriesCatalog.csv \
+    -f "$STAGE/raw.csv" 2>&1 | tee "$STAGE/fetch.log"
   # getGames can skip isolated failed dates and still exit zero.
   # Do not replace current data from such an incomplete fetch.
   if grep -Eq 'Permanent fetch-fel|ERROR fetching|konsekutiva fetch-fel|Oväntat fel' "$STAGE/fetch.log"; then

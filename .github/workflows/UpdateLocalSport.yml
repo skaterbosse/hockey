@@ -197,7 +197,7 @@ jobs:
             echo "- Hockey: $RUN_HOCKEY"
             echo "- Football: $RUN_FOOTBALL"
             echo "- Data changed: $CHANGED"
-            echo "- Publication source: `$SHA`"
+            printf -- '- Publication source: `%s`\n' "$SHA"
           } >> "$GITHUB_STEP_SUMMARY"
 
   publish:
