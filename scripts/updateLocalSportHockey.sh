@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Manual local refresh: getGames (deep) -> getClubs -> season catalogue -> publishable source CSVs.
+# Local refresh: getGames (Deep today / Shallow other dates) -> getClubs -> season catalogue -> publishable source CSVs.
 # No Git operations, no Pages deployment, no external trigger.
 set -euo pipefail
 
@@ -43,9 +43,14 @@ if [[ -n "$RAW_FILE" ]]; then
   cp "$RAW_FILE" "$STAGE/raw.csv"
 else
   DEEP_ORDER="${LOCALSPORT_DEEP_ORDER:-dynamic}"
-  echo "Hockey (deep, $DEEP_ORDER): $START – $END"
-  "$PYTHON" scripts/getGames.py -sd "$START" -ed "$END" -ah null \
-    --deep-order "$DEEP_ORDER" --series-catalog data/HockeySeriesCatalog.csv \
+  DEEP_DATE="${LOCALSPORT_DEEP_DATE:-today}"
+  FETCH_ARGS=(-sd "$START" -ed "$END" -ah null
+    --deep-order "$DEEP_ORDER" --series-catalog data/HockeySeriesCatalog.csv)
+  if [[ "$DEEP_DATE" != "all" ]]; then
+    FETCH_ARGS+=(--deep-date "$DEEP_DATE")
+  fi
+  echo "Hockey (deep $DEEP_DATE, $DEEP_ORDER): $START – $END"
+  "$PYTHON" scripts/getGames.py "${FETCH_ARGS[@]}" \
     -f "$STAGE/raw.csv" 2>&1 | tee "$STAGE/fetch.log"
   # getGames can skip isolated failed dates and still exit zero.
   # Do not replace current data from such an incomplete fetch.

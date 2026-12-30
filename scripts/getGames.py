@@ -9,6 +9,9 @@ Supports:
  - Robust error handling: skip failing pages but abort after 3 consecutive errors
  - Optional dynamic deep order (--deep-order dynamic), using the season
    catalogue and the matches already fetched for each date.
+ - Optional hybrid mode (--deep-date today or YYYY-MM-DD): Deep Search for
+   one date only, Shallow Search for the other dates, with confirmed catalogue
+   administrators reused after fetching.
  - Förstärkt loggning till ./logs/
 
 Alt A-kolumnformat:
@@ -37,7 +40,8 @@ import urllib.request
 import urllib.error
 from dataclasses import dataclass
 from typing import List, Optional, Tuple, Dict
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, date as calendar_date
+from zoneinfo import ZoneInfo
 from pathlib import Path
 import html as ihtml
 import difflib
@@ -152,9 +156,13 @@ class DeepOrderPlanner:
         self.by_id = defaultdict(set)
         self.season_counts = Counter()
         for row in rows:
-            key = series_key(row["SerieName"], row["SerieLink"])
-            self.by_key[key].append(row)
             sid = series_id(row["SerieLink"]) or row.get("SerieId", "")
+            key = series_key(row["SerieName"], row["SerieLink"])
+            # A catalogued numeric ID alone is still an identity, not a
+            # no-ID series with the same name.
+            if sid and str(sid).isdigit():
+                key = ("id:" + str(sid), key[1])
+            self.by_key[key].append(row)
             code = host_code(row["AdminHost"])
             if sid and code:
                 self.by_id[sid].add(code)
@@ -233,6 +241,78 @@ class DeepOrderPlanner:
             legacy_rank[pair[1]],
         ))
         return order, expected
+
+
+def reuse_confirmed_hosts(games_by_date: Dict[str, List[Game]],
+                          deep_date: str, catalogue: DeepOrderPlanner) -> None:
+    """Fill other dates from *confirmed* administrators, not order predictions.
+
+    Deep rows keep their actual outcome, including blanks. An exact series
+    identity is ID + displayed name (or the full link + name); a linkless
+    series may use a unique known organiser for its exact name, but never a
+    linked competition. Ambiguous identities stay unresolved.
+    """
+    observed = defaultdict(set)
+    observed_unmapped = set()
+    for game in games_by_date.get(deep_date, []):
+        key = series_key(game.series_name, game.series_link)
+        code = host_code(game.admin_host)
+        if code:
+            observed[key].add(code)
+        else:
+            observed_unmapped.add(key)
+
+    def choose(key):
+        rows = catalogue.by_key.get(key, [])
+        known = {host_code(row["AdminHost"]) for row in rows} - {""}
+        fresh = observed.get(key, set())
+        if len(known) > 1 or len(fresh) > 1 or (known and fresh and known != fresh):
+            return "", "conflict"
+        # Linkless names can represent unrelated competitions; do not resolve
+        # an already ambiguous name just because one catalogue entry has a host.
+        if not key[0] and (len(rows) > 1 or key in observed_unmapped):
+            return "", "ambiguous-no-id"
+        if fresh:
+            return next(iter(fresh)), "today"
+        if known:
+            return next(iter(known)), "catalogue"
+        return "", "unknown"
+
+    totals = Counter()
+    unresolved_keys = Counter()
+    for date, games in sorted(games_by_date.items()):
+        if date == deep_date:
+            mapped = sum(bool(g.admin_host) for g in games)
+            totals["deep_mapped"] += mapped
+            totals["deep_unmapped"] += len(games) - mapped
+            continue
+        counts = Counter()
+        for game in games:
+            if game.admin_host:
+                counts["already_mapped"] += 1
+                continue
+            key = series_key(game.series_name, game.series_link)
+            code, source = choose(key)
+            if code:
+                game.admin_host = ADMIN_HOSTS[code]
+                counts[source] += 1
+                # Preserve empty iteration metadata: no host page was fetched.
+            else:
+                counts["unmapped"] += 1
+                unresolved_keys[(source, key)] += 1
+        totals.update(counts)
+        log(f"Shallow enrichment {date}: matches={len(games)}, "
+            f"catalogue={counts['catalogue']}, today={counts['today']}, "
+            f"already_mapped={counts['already_mapped']}, unmapped={counts['unmapped']}")
+
+    for (reason, (identity, name)), count in sorted(unresolved_keys.items()):
+        log(f"Shallow unresolved: {identity or 'no-id'} | {name} | "
+            f"reason={reason}, matches={count}")
+    log(f"Hybrid summary: deep_date={deep_date}, deep_mapped={totals['deep_mapped']}, "
+        f"deep_unmapped={totals['deep_unmapped']}, "
+        f"shallow_catalogue={totals['catalogue']}, shallow_today={totals['today']}, "
+        f"shallow_already_mapped={totals['already_mapped']}, "
+        f"shallow_unmapped={totals['unmapped']}")
 
 
 # === Enkel fil-loggning ===
@@ -339,12 +419,25 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
     p.add_argument("-sh", dest="shallow", action="store_true", help="Shallow mode: with -ah null, skip host iterations")
     p.add_argument("--deep-order", choices=("legacy", "dynamic"), default="legacy",
                    help="Order authorities by predicted matches for each date (dynamic) or keep the original order (legacy).")
+    p.add_argument("--deep-date", metavar="today|YYYY-MM-DD",
+                   help="Hybrid mode: Deep Search only this date (today in Europe/Stockholm); reuse confirmed administrators for other dates.")
     p.add_argument("--series-catalog", type=Path,
                    default=Path(__file__).resolve().parents[1] / "data/HockeySeriesCatalog.csv",
                    help="Season catalogue for dynamic deep search")
     p.add_argument("-cid", dest="case_id", help="Test case ID (used by test-runner)", default=None)
 
     args = p.parse_args(argv)
+
+    if args.deep_date:
+        if args.shallow or args.test_file or (args.admin_host or "null").lower() not in ("null", "none"):
+            p.error("--deep-date requires normal -ah null mode (without -sh or -tf)")
+        try:
+            if args.deep_date == "today":
+                args.deep_date = datetime.now(ZoneInfo("Europe/Stockholm")).date().isoformat()
+            else:
+                args.deep_date = calendar_date.fromisoformat(args.deep_date).isoformat()
+        except ValueError:
+            p.error("--deep-date must be today or YYYY-MM-DD")
 
     if args.test_file:
         return args
@@ -999,10 +1092,16 @@ def main(argv: List[str]) -> int:
 
     FETCH_STATS.clear()
     planner = None
+    catalogue = None
     if admin_host == "null" and not args.shallow:
         log(f"Deep order mode: {args.deep_order}")
+        log(f"Deep scope: {args.deep_date or 'all dates'}")
+        if args.deep_order == "dynamic" or args.deep_date:
+            catalogue = DeepOrderPlanner.load(args.series_catalog)
         if args.deep_order == "dynamic":
-            planner = DeepOrderPlanner.load(args.series_catalog)
+            planner = catalogue
+        if args.deep_date and not (args.start_date <= args.deep_date <= args.end_date):
+            log("Deep date is outside the requested window: all requested dates use Shallow Search.")
 
     games_by_date: Dict[str, List[Game]] = {}
 
@@ -1018,8 +1117,10 @@ def main(argv: List[str]) -> int:
         try:
             if admin_host == "null":
                 games = process_date_for_admin(date_s, "null", args.test_dir, offline_only, debug)
-                if not args.shallow:
+                if not args.shallow and (not args.deep_date or date_s == args.deep_date):
                     fill_admin_hosts_for_date(date_s, games, args.test_dir, offline_only, debug, planner)
+                elif args.deep_date:
+                    log(f"Shallow-only date {date_s}: matches={len(games)}")
                 games_by_date[date_s] = games
             else:
                 games = process_date_for_admin(date_s, admin_host, args.test_dir, offline_only, debug)
@@ -1037,6 +1138,8 @@ def main(argv: List[str]) -> int:
         finally:
             log(f"HTTP date {date_s}: attempts={FETCH_STATS['attempts']-attempts_before}")
 
+    if args.deep_date:
+        reuse_confirmed_hosts(games_by_date, args.deep_date, catalogue)
     sort_and_write(games_by_date, args.out_file)
     fetch_summary()
     return 0

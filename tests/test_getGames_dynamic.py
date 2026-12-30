@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline regression tests for dynamic getGames deep order. No HTTP traffic."""
+"""Offline regression tests for dynamic and hybrid getGames. No HTTP traffic."""
 import csv
 import html
 import importlib.util
@@ -158,6 +158,106 @@ class DeepOrderTest(unittest.TestCase):
                 self.assertEqual(gg.main(args + ["-ah","90"]), 0)
                 self.assertEqual(fetch.call_count, 1)
                 self.assertEqual(out.read_text().split(";")[4], gg.ADMIN_HOSTS["90"])
+
+    def test_hybrid_reuses_only_confirmed_catalogue_hosts(self):
+        p = gg.DeepOrderPlanner([
+            row("SHL", 1, gg.ADMIN_HOSTS["90"]),
+            row("Unverified, Region Norr", 2, scope="Regional", region="Region Norr"),
+            row("Group A", 3, gg.ADMIN_HOSTS["93"]),
+        ])
+        known = replace(game("SHL",1,0), date="2026-12-29")
+        unknown = replace(game("Unverified, Region Norr",2,1), date="2026-12-29")
+        sibling = replace(game("Group B",3,2), date="2026-12-29")
+        with redirect_stderr(io.StringIO()):
+            gg.reuse_confirmed_hosts({"2026-12-29":[known,unknown,sibling]}, DATE,p)
+        self.assertEqual(known.admin_host,gg.ADMIN_HOSTS["90"])
+        self.assertEqual(p.predict(unknown.series_name,unknown.series_link),"96")
+        self.assertEqual(p.predict(sibling.series_name,sibling.series_link),"93")
+        self.assertFalse(unknown.admin_host)
+        self.assertFalse(sibling.admin_host)
+        self.assertIsNone(known.iteration_fetched)
+        self.assertIsNone(known.iterations_total)
+        self.assertEqual(len(known.to_line().split(";")),13)
+
+    def test_hybrid_uses_fresh_verified_host_for_past_and_future(self):
+        verified = game("New series",4,0,gg.ADMIN_HOSTS["13"])
+        unresolved_today = game("Unresolved today",6,2)
+        past = replace(verified,date="2026-12-29",admin_host="")
+        future = replace(verified,date="2026-12-31",admin_host="")
+        unknown = replace(unresolved_today,date="2026-12-31")
+        p = gg.DeepOrderPlanner([row("Unresolved today",6,gg.ADMIN_HOSTS["90"])])
+        with redirect_stderr(io.StringIO()):
+            gg.reuse_confirmed_hosts({DATE:[verified,unresolved_today],
+                          past.date:[past],future.date:[future,unknown]},DATE,p)
+        self.assertEqual(past.admin_host,verified.admin_host)
+        self.assertEqual(future.admin_host,verified.admin_host)
+        self.assertFalse(unresolved_today.admin_host)
+        self.assertEqual(unknown.admin_host,gg.ADMIN_HOSTS["90"])
+
+    def test_hybrid_conflict_does_not_guess(self):
+        p=gg.DeepOrderPlanner([row("Series",1,gg.ADMIN_HOSTS["90"])])
+        verified=game("Series",1,0,gg.ADMIN_HOSTS["93"])
+        future=replace(verified,date="2026-12-31",admin_host="")
+        with redirect_stderr(io.StringIO()) as logs:
+            gg.reuse_confirmed_hosts({DATE:[verified],future.date:[future]},DATE,p)
+        self.assertFalse(future.admin_host)
+        self.assertIn("reason=conflict",logs.getvalue())
+        self.assertEqual(verified.admin_host,gg.ADMIN_HOSTS["93"])
+
+    def test_linkless_exact_unique_and_ambiguous_names(self):
+        a=row("Unique",0,gg.ADMIN_HOSTS["15"])
+        b=row("Ambiguous",0,gg.ADMIN_HOSTS["13"])
+        c=row("Ambiguous",0,gg.ADMIN_HOSTS["17"])
+        d=row("Newly verified",0)
+        for r in (a,b,c,d):
+            r.update(SerieLink="",SerieId="")
+        linked=row("Linked only",8,gg.ADMIN_HOSTS["90"])
+        p=gg.DeepOrderPlanner([a,b,c,d,linked])
+        today=replace(game("Newly verified",0,0,gg.ADMIN_HOSTS["93"]),series_link="")
+        future=[replace(game(name,0,i),date="2026-12-31",series_link="")
+                for i,name in enumerate(("Unique","Ambiguous","Newly verified","Linked only"))]
+        with redirect_stderr(io.StringIO()):
+            gg.reuse_confirmed_hosts({DATE:[today],"2026-12-31":future},DATE,p)
+        self.assertEqual([g.admin_host for g in future],
+                         [gg.ADMIN_HOSTS["15"],"",gg.ADMIN_HOSTS["93"],""])
+
+    def test_hybrid_cli_only_requests_deep_date(self):
+        days=("2026-12-29",DATE,"2026-12-31")
+        new=game("New, Region Norr",4,0)
+        known=game("SHL",1,1)
+        unresolved=game("Unverified, Region Syd",5,2)
+        visits=[]
+        def fetch(day,code,*args):
+            visits.append((day,code))
+            if code=="null":
+                return make_html([replace(g,date=day) for g in (new,known,unresolved)])
+            if code=="96": return make_html([replace(new,date=day)])
+            if code=="90": return make_html([replace(known,date=day)])
+            if code=="93": return make_html([replace(unresolved,date=day)])
+            return make_html([])
+        p=gg.DeepOrderPlanner([row("SHL",1,gg.ADMIN_HOSTS["90"])])
+        with tempfile.TemporaryDirectory() as d, redirect_stderr(io.StringIO()):
+            out=Path(d)/"out.csv"
+            with patch.object(gg,"init_logger"),patch.object(gg,"load_html",side_effect=fetch),patch.object(gg.DeepOrderPlanner,"load",return_value=p):
+                rc=gg.main(["-sd",days[0],"-ed",days[-1],"-f",str(out),"--deep-order","dynamic","--deep-date",DATE])
+                self.assertEqual(rc,0)
+            rows=list(csv.reader(out.read_text().splitlines(),delimiter=";"))
+        self.assertEqual(len(rows),9)
+        self.assertEqual([d for d,c in visits if c=="null"],list(days))
+        self.assertTrue(all(d==DATE for d,c in visits if c!="null"))
+        self.assertEqual(len(visits),6)
+        self.assertTrue(all(r[4] for r in rows))
+        self.assertTrue(all((r[10] and r[11]) if r[0]==DATE else (not r[10] and not r[11]) for r in rows))
+
+    def test_hybrid_deep_date_outside_window(self):
+        a=game("SHL",1,0)
+        p=gg.DeepOrderPlanner([row("SHL",1,gg.ADMIN_HOSTS["90"])])
+        with tempfile.TemporaryDirectory() as d, redirect_stderr(io.StringIO()):
+            out=Path(d)/"out.csv"
+            with patch.object(gg,"init_logger"),patch.object(gg,"load_html",return_value=make_html([a])) as fetch,patch.object(gg.DeepOrderPlanner,"load",return_value=p):
+                self.assertEqual(gg.main(["-sd",DATE,"-f",str(out),"--deep-date","2026-12-31"]),0)
+                self.assertEqual(fetch.call_count,1)
+            self.assertEqual(out.read_text().split(";")[4],gg.ADMIN_HOSTS["90"])
 
     def test_actual_http_attempt_counter(self):
         class Response:
