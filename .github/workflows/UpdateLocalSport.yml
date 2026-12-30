@@ -63,6 +63,20 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Install hockey HTTPS certificate dependency
+        if: inputs.update_hockey
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install certifi
+          python3 - <<'PYTHON'
+          import certifi
+          import ssl
+
+          ssl.create_default_context(cafile=certifi.where())
+          print("certifi TLS certificates verified:", certifi.where())
+          PYTHON
+
       - name: Update hockey games and season series catalogue
         if: inputs.update_hockey
         shell: bash
