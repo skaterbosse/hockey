@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "date": "2026-12-29",
-  "generatedAt": "2026-12-30T03:51:10.989948+00:00",
+  "generatedAt": "2026-12-30T04:01:11.865273+00:00",
   "summary": {
-    "COMPLETE": 11,
-    "INCOMPLETE": 7
+    "COMPLETE": 12,
+    "INCOMPLETE": 6
   },
   "games": [
     {
@@ -185,19 +185,37 @@
       "gameId": "1029574",
       "league": "AHL",
       "gameDate": "2026-12-29",
-      "gameStatus": "LIVE",
+      "gameStatus": "FINAL",
       "qualityStatus": "INCOMPLETE",
       "checks": {
-        "final": "FAIL"
+        "final": "PASS",
+        "ahlSnapshot": "FAIL",
+        "rawIdentity": "PASS",
+        "rawFinal": "FAIL",
+        "rawScore": "PASS",
+        "score": "PASS",
+        "goalEvents": "PASS",
+        "duplicateGoals": "PASS",
+        "goalTimes": "PASS",
+        "goalIdentities": "PASS",
+        "playerStats": "PASS",
+        "individualScoring": "PASS",
+        "goalies": "PASS",
+        "shootout": "PASS",
+        "goalVideos": "NA",
+        "recap": "NA",
+        "condensed": "NA"
       },
       "reasons": [
-        "GAME_NOT_FINAL"
+        "RAW_STATS_MISMATCH",
+        "RAW_NOT_FINAL"
       ],
       "requiredActions": [
-        "FETCH_MATCH_DATA",
-        "FETCH_SCHEDULE"
+        "FETCH_MATCH_DATA"
       ],
-      "details": {}
+      "details": {
+        "ahlSnapshot": "raw game not final or wrong game ID"
+      }
     },
     {
       "gameId": "2026020626",
@@ -363,7 +381,7 @@
       "league": "NHL",
       "gameDate": "2026-12-29",
       "gameStatus": "FINAL",
-      "qualityStatus": "INCOMPLETE",
+      "qualityStatus": "COMPLETE",
       "checks": {
         "final": "PASS",
         "rawIdentity": "PASS",
@@ -381,14 +399,10 @@
         "shootoutLanding": "NA",
         "goalVideos": "PASS",
         "recap": "PASS",
-        "condensed": "FAIL"
+        "condensed": "PASS"
       },
-      "reasons": [
-        "MISSING_CONDENSED"
-      ],
-      "requiredActions": [
-        "FETCH_CONDENSED"
-      ],
+      "reasons": [],
+      "requiredActions": [],
       "details": {
         "missingGoalVideos": []
       }
