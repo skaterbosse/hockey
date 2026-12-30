@@ -1,0 +1,199 @@
+name: UpdateLocalSport
+
+on:
+  workflow_dispatch:
+    inputs:
+      update_hockey:
+        description: "Uppdatera ishockey (matchfönster och serieregister)"
+        type: boolean
+        default: true
+      update_football:
+        description: "Uppdatera fotboll (avstängd som standard under vinteruppehållet)"
+        type: boolean
+        default: false
+      publish:
+        description: "Publicera hela webbplatsen efter uppdateringen"
+        type: boolean
+        default: true
+
+# Same group as the previous manual football workflow, so it cannot write
+# football data at the same time as this workflow. No external trigger or cron.
+concurrency:
+  group: get-and-store-football-games
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  TZ: Europe/Stockholm
+
+jobs:
+  update:
+    name: Update selected sports
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    outputs:
+      published_sha: ${{ steps.commit.outputs.published_sha }}
+      data_changed: ${{ steps.commit.outputs.data_changed }}
+
+    steps:
+      - name: Require main branch
+        shell: bash
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [[ "$REF" != "refs/heads/main" ]]; then
+            echo "::error::Select main when starting UpdateLocalSport."
+            exit 1
+          fi
+
+      - name: Check out latest main
+        uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Python
+        if: inputs.update_hockey || inputs.update_football
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Update hockey games and season series catalogue
+        if: inputs.update_hockey
+        shell: bash
+        run: bash scripts/updateLocalSportHockey.sh
+
+      - name: Update football games
+        if: inputs.update_football
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ./scripts/getCreateHandleFootballGames.py \
+            --mode update-csv \
+            -dbg \
+            -dl "-3:+8" \
+            -ail "1,7,8,21,28" \
+            -ik ./data/FootballFieldsCluster.txt \
+            -ef ./data/EF_getCreateHandleFootballGames.txt \
+            -umf ./data/UnsafeMappings_getCreateHandleFootballGames.txt \
+            -io ./data/football_games.csv \
+            -old ./data/football_games_old.csv \
+            -state ./data/getCreateHandleFootballGames.state.json
+
+      - name: Commit and push selected data
+        id: commit
+        shell: bash
+        env:
+          RUN_HOCKEY: ${{ inputs.update_hockey }}
+          RUN_FOOTBALL: ${{ inputs.update_football }}
+        run: |
+          set -euo pipefail
+          BASE_SHA="$(git rev-parse HEAD)"
+
+          # Stage only files owned by the selected update(s), never logs,
+          # _site, caches or data from other LocalSport services.
+          files=()
+          if [[ "$RUN_HOCKEY" == "true" ]]; then
+            files+=(data/hockey_games.csv data/HockeySeriesCatalog.csv)
+          fi
+          if [[ "$RUN_FOOTBALL" == "true" ]]; then
+            files+=(
+              data/football_games.csv
+              data/football_games_old.csv
+              data/FootballClustersEnhanced.csv
+              data/EF_getCreateHandleFootballGames.txt
+              data/UnsafeMappings_getCreateHandleFootballGames.txt
+              data/getCreateHandleFootballGames.state.json
+            )
+          fi
+
+          if [[ ${#files[@]} -gt 0 ]]; then
+            git add -- "${files[@]}"
+          fi
+
+          if ! git diff --quiet; then
+            echo "::error::Unexpected unstaged tracked changes after sports update."
+            git diff --name-status
+            exit 1
+          fi
+
+          CHANGED=false
+          if ! git diff --cached --quiet; then
+            git diff --cached --stat
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Update LocalSport match data and series catalogue"
+            CHANGED=true
+          else
+            echo "No selected data changes to commit."
+          fi
+
+          # StatsByDate and Highlights can advance main while we fetch matches.
+          # Rebase over unrelated changes, but stop if the same source files
+          # changed upstream or if main was rewritten. Never force-push.
+          SUCCESS=false
+          for ATTEMPT in 1 2 3; do
+            git fetch --no-tags origin refs/heads/main
+            REMOTE_SHA="$(git rev-parse FETCH_HEAD)"
+
+            if git merge-base --is-ancestor HEAD "$REMOTE_SHA"; then
+              # No local commit, identical main, or a previous push succeeded.
+              git merge --ff-only "$REMOTE_SHA"
+              SUCCESS=true
+              break
+            fi
+
+            if ! git merge-base --is-ancestor "$BASE_SHA" "$REMOTE_SHA"; then
+              echo "::error::Main history changed unexpectedly; refusing to publish."
+              exit 1
+            fi
+
+            if [[ ${#files[@]} -gt 0 ]] && ! git diff --quiet "$BASE_SHA" "$REMOTE_SHA" -- "${files[@]}"; then
+              echo "::error::Selected data files changed upstream during this run; rerun the update."
+              git diff --name-status "$BASE_SHA" "$REMOTE_SHA" -- "${files[@]}"
+              exit 1
+            fi
+
+            git rebase "$REMOTE_SHA"
+            if git push origin HEAD:refs/heads/main; then
+              SUCCESS=true
+              break
+            fi
+
+            echo "::warning::Push attempt $ATTEMPT failed; retrying against latest main."
+            sleep 3
+          done
+
+          if [[ "$SUCCESS" != "true" ]]; then
+            echo "::error::Could not publish the data commit to main."
+            exit 1
+          fi
+
+          SHA="$(git rev-parse HEAD)"
+          echo "published_sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "data_changed=$CHANGED" >> "$GITHUB_OUTPUT"
+          echo "Verified source commit for Pages: $SHA"
+          {
+            echo "### LocalSport update"
+            echo "- Hockey: $RUN_HOCKEY"
+            echo "- Football: $RUN_FOOTBALL"
+            echo "- Data changed: $CHANGED"
+            echo "- Publication source: `$SHA`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publish complete LocalSport website
+    needs: update
+    if: inputs.publish && needs.update.result == 'success'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/DeployPagesOnly.yml
+    with:
+      published_sha: ${{ needs.update.outputs.published_sha }}
