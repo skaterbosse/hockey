@@ -1706,7 +1706,8 @@ async function loadSeriesRanking(){
 function getSeriesRanking(game){
   if(game.sport === "hockey"){
     const entry=hockeySeriesEntries.get(seriesKey(game));
-    return entry ? {rank:entry.rank,category:entry.scope,gender:entry.gender,level:entry.level} : hockeyRanking(game);
+    const resolved=entry || fallbackHockeySeries(game);
+    return {rank:resolved.rank,category:resolved.scope,gender:resolved.gender,level:resolved.level,region:resolved.region};
   }
   return seriesRanking.get(seriesRankKey(game)) ||
          seriesRankingByName.get(game.series) ||
@@ -1726,15 +1727,16 @@ function groupBySeries(games){
       groups.set(key, {
         key,
         name: rawName, sport: game.sport,
-        rank: Number(ranking.rank || 0), meta,
+        rank: Number(ranking.rank || 0), scope:ranking.category, region:ranking.region, meta,
         url: seriesLink(game), games: []
       });
     }
     groups.get(key).games.push(game);
   }
   return [...groups.values()].sort((a,b) =>
-    (a.sport === b.sport ? b.rank - a.rank : a.sport.localeCompare(b.sport)) ||
-    a.name.localeCompare(b.name,"sv"));
+    a.sport !== b.sport ? a.sport.localeCompare(b.sport) :
+    a.sport === "hockey" ? compareHockeySeriesOrder(a,b) :
+    b.rank - a.rank || a.name.localeCompare(b.name,"sv"));
 }
 
 function updateSortPills(){
@@ -1933,19 +1935,15 @@ function hockeyRanking(game){
   const host = String(game.adminHost || "").normalize("NFC").toLocaleLowerCase("sv");
   const preseason = /träningsmatch|pre\s*[- ]?\s*(?:season|aseason)|försäsong/.test(name);
   const recreation = /rekreation|veteran|(?:^|\s)\+\d{2}\b|\brhl\b/.test(name);
-  const international = /\binternationell\b|\binternational\b|\bchl\b|champions hockey league|\bjvm\b|\bu\d{2}[- ]vm\b|(?<!lilla )\bvm\b|\biihf\b|world (?:junior|championship)|euro hockey tour|lidl hockey games|\blandskamp|\blandslag|\b(?:four|five|4|5) nations\b|olympiska/.test(name) ||
-    /\biihf\b|internationell|international/.test(host);
-  const national = /\bshl\b|hockeyallsvenskan|hockeyettan|allettan herr|\bsdhl\b|\bndhl\b|damettan|tv[- ]?pucken|\btvp\b|(?<![\p{L}\p{N}])(?:sm|riksmästerskap)(?![\p{L}\p{N}])|svenska universitetshockeyligan/u.test(name);
+  const international=hockeyInternationalCompetition(name);
+  const national=hockeyNationalCompetition(name);
+  const authority=hockeyAuthoritativeScope(game);
   let scope=0, category="Övrigt";
-  // For domestic competitions with known organisers, the organiser takes
-  // precedence over wording e.g. a district's qualifier to a regional league.
-  if(international){ scope=4; category="Internationell"; }
-  else if(/svenska ishockeyförbundet/.test(host) || national){ scope=3; category="Nationell"; }
-  else if(/\bregion\b/.test(host)){ scope=2; category="Regional"; }
-  else if(/ishockeyförbund/.test(host)){ scope=1; category="Distrikt"; }
-  else if(/svenska ishockeyförbundet|\bnationell\b/.test(name)){ scope=3; category="Nationell"; }
-  else if(/\bregion(?:al)?\b/.test(name)){ scope=2; category="Regional"; }
-  else if(/ishockeyförbund/.test(name)){ scope=1; category="Distrikt"; }
+  // A known competition organizer takes precedence over cup/league wording.
+  if(authority){ category=authority.scope; scope=4-HOCKEY_SCOPE_ORDER.indexOf(category); }
+  else if(international){ scope=4; category="Internationell"; }
+  else if(national){ scope=3; category="Nationell"; }
+  else if(/\bregion(?:al)?\b|hockeytvåan|hockeytrean|alltrean|allettan|\b(?:kval|play off)\b.*\bnationell\b|\b[uj]\s*\d{2}.*division [12].*\b(?:västra|östra|norr|syd)\b/.test(name)){ scope=2; category="Regional"; }
 
   const ageMatch = /\b[uj]\s*(\d{1,2})(?!\d)(?:\s*[-–]\s*(?:[uj]\s*)?(\d{1,2})(?!\d))?/.exec(name) ||
     /\b[pf]\s*(\d{1,2})\b/.exec(name);
@@ -1996,20 +1994,112 @@ const HOCKEY_DISTRICTS = [
 ];
 const HOCKEY_REGION_UNKNOWN = "Regionöverskridande / ej fastställd region";
 const HOCKEY_SCOPE_ORDER = ["Internationell","Nationell","Regional","Distrikt","Oklassificerat"];
-function hockeyDistrict(host){
-  const n=String(host || "").trim().toLocaleLowerCase("sv").replace("dalanas","dalarnas");
-  for(const [region,districts] of HOCKEY_DISTRICTS){
-    for(const prefix of districts){
-      const district=prefix+" Ishockeyförbund";
-      if(n===district.toLocaleLowerCase("sv")) return {region,district};
+const HOCKEY_REGION_ORDER = ["Region Syd","Region Öst","Region Väst","Region Norr"];
+
+function hockeyRegionOrder(region){
+  const index=HOCKEY_REGION_ORDER.indexOf(region);
+  return index < 0 ? HOCKEY_REGION_ORDER.length : index;
+}
+function hockeyGeographicRank(entry){
+  // Geography is a tie-break only; the season catalogue keeps its Rank format.
+  if(entry.scope==="Nationell"){
+    const direction=hockeyDirection(entry.name);
+    // Keep an unqualified national series neutral between southern and northern.
+    return direction==="Region Syd" ? 2 : direction==="Region Norr" ? 0 : 1;
+  }
+  if(entry.scope==="Regional" || entry.scope==="Distrikt"){
+    return HOCKEY_REGION_ORDER.length-hockeyRegionOrder(entry.region);
+  }
+  return 0;
+}
+function compareHockeySeriesOrder(a,b){
+  return b.rank-a.rank || hockeyGeographicRank(b)-hockeyGeographicRank(a) ||
+    a.name.localeCompare(b.name,"sv") || String(a.key || "").localeCompare(String(b.key || ""));
+}
+function hockeyNorm(value){
+  return String(value || "").normalize("NFKD").toLocaleLowerCase("sv").replace(/\p{M}/gu,"").trim();
+}
+const HOCKEY_DISTRICT_ALIASES = {"angermanland":["Region Norr","Ångermanlands Ishockeyförbund"],"angermanlands":["Region Norr","Ångermanlands Ishockeyförbund"],"blekinge":["Region Syd","Blekinge Ishockeyförbund"],"bohuslan dal":["Region Syd","Bohuslän Dals Ishockeyförbund"],"bohuslan dals":["Region Syd","Bohuslän Dals Ishockeyförbund"],"bohuslan/dal":["Region Syd","Bohuslän Dals Ishockeyförbund"],"dalanas":["Region Väst","Dalarnas Ishockeyförbund"],"dalarna":["Region Väst","Dalarnas Ishockeyförbund"],"dalarnas":["Region Väst","Dalarnas Ishockeyförbund"],"gastrikland":["Region Väst","Gästriklands Ishockeyförbund"],"gastriklands":["Region Väst","Gästriklands Ishockeyförbund"],"goteborg":["Region Syd","Göteborgs Ishockeyförbund"],"goteborgs":["Region Syd","Göteborgs Ishockeyförbund"],"gotland":["Region Öst","Gotlands Ishockeyförbund"],"gotlands":["Region Öst","Gotlands Ishockeyförbund"],"halsingland":["Region Väst","Hälsinglands Ishockeyförbund"],"halsinglands":["Region Väst","Hälsinglands Ishockeyförbund"],"jamtland":["Region Norr","Jämtland-Härjedalens Ishockeyförbund"],"jamtland-harjedalens":["Region Norr","Jämtland-Härjedalens Ishockeyförbund"],"jamtland/harjedalen":["Region Norr","Jämtland-Härjedalens Ishockeyförbund"],"medelpad":["Region Norr","Medelpads Ishockeyförbund"],"medelpads":["Region Norr","Medelpads Ishockeyförbund"],"norrbotten":["Region Norr","Norrbottens Ishockeyförbund"],"norrbottens":["Region Norr","Norrbottens Ishockeyförbund"],"orebro":["Region Väst","Örebro läns Ishockeyförbund"],"orebro lan":["Region Väst","Örebro läns Ishockeyförbund"],"orebro lans":["Region Väst","Örebro läns Ishockeyförbund"],"ostergotland":["Region Syd","Östergötlands Ishockeyförbund"],"ostergotlands":["Region Syd","Östergötlands Ishockeyförbund"],"skane":["Region Syd","Skånes Ishockeyförbund"],"skanes":["Region Syd","Skånes Ishockeyförbund"],"smaland":["Region Syd","Smålands Ishockeyförbund"],"smalands":["Region Syd","Smålands Ishockeyförbund"],"sodermanland":["Region Öst","Södermanlands Ishockeyförbund"],"sodermanlands":["Region Öst","Södermanlands Ishockeyförbund"],"stockholm":["Region Öst","Stockholms Ishockeyförbund"],"stockholms":["Region Öst","Stockholms Ishockeyförbund"],"uppland":["Region Öst","Upplands Ishockeyförbund"],"upplands":["Region Öst","Upplands Ishockeyförbund"],"varmland":["Region Väst","Värmlands Ishockeyförbund"],"varmlands":["Region Väst","Värmlands Ishockeyförbund"],"vasterbotten":["Region Norr","Västerbottens Ishockeyförbund"],"vasterbottens":["Region Norr","Västerbottens Ishockeyförbund"],"vastergotland":["Region Syd","Västergötlands Ishockeyförbund"],"vastergotlands":["Region Syd","Västergötlands Ishockeyförbund"],"vastmanland":["Region Väst","Västmanlands Ishockeyförbund"],"vastmanlands":["Region Väst","Västmanlands Ishockeyförbund"]};
+const HOCKEY_REPRESENTATIVES = {"aif":["Region Norr","Ångermanlands Ishockeyförbund"],"angermanland":["Region Norr","Ångermanlands Ishockeyförbund"],"blekinge":["Region Syd","Blekinge Ishockeyförbund"],"bohuslan dal":["Region Syd","Bohuslän Dals Ishockeyförbund"],"bohuslan/dal":["Region Syd","Bohuslän Dals Ishockeyförbund"],"dalanas":["Region Väst","Dalarnas Ishockeyförbund"],"dalarna":["Region Väst","Dalarnas Ishockeyförbund"],"gastrikland":["Region Väst","Gästriklands Ishockeyförbund"],"goteborg":["Region Syd","Göteborgs Ishockeyförbund"],"gotland":["Region Öst","Gotlands Ishockeyförbund"],"halsingland":["Region Väst","Hälsinglands Ishockeyförbund"],"jamtland":["Region Norr","Jämtland-Härjedalens Ishockeyförbund"],"jamtland/harjedalen":["Region Norr","Jämtland-Härjedalens Ishockeyförbund"],"medelpad":["Region Norr","Medelpads Ishockeyförbund"],"norrbotten":["Region Norr","Norrbottens Ishockeyförbund"],"orebro":["Region Väst","Örebro läns Ishockeyförbund"],"orebro lan":["Region Väst","Örebro läns Ishockeyförbund"],"ostergotland":["Region Syd","Östergötlands Ishockeyförbund"],"skane":["Region Syd","Skånes Ishockeyförbund"],"smaland":["Region Syd","Smålands Ishockeyförbund"],"sodermanland":["Region Öst","Södermanlands Ishockeyförbund"],"stockholm":["Region Öst","Stockholms Ishockeyförbund"],"uppland":["Region Öst","Upplands Ishockeyförbund"],"varmland":["Region Väst","Värmlands Ishockeyförbund"],"vasterbotten":["Region Norr","Västerbottens Ishockeyförbund"],"vastergotland":["Region Syd","Västergötlands Ishockeyförbund"],"vastmanland":["Region Väst","Västmanlands Ishockeyförbund"]};
+function hockeyWordPattern(value){
+  return value.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+}
+function hockeyDistrictPairs(value){
+  const n=hockeyNorm(value);
+  const pairs=new Map();
+  for(const [alias,pair] of Object.entries(HOCKEY_DISTRICT_ALIASES)){
+    if(new RegExp("(?<![\\p{L}\\p{N}_])"+hockeyWordPattern(alias)+"(?![\\p{L}\\p{N}_])","u").test(n)){
+      pairs.set(pair.join("|"),pair);
+    }
+  }
+  return [...pairs.values()];
+}
+function hockeyRegionOf(pairs){
+  const regions=new Set(pairs.map(p=>p[0]));
+  return regions.size===1 ? [...regions][0] : HOCKEY_REGION_UNKNOWN;
+}
+function hockeyDirection(value){
+  const n=hockeyNorm(value);
+  const options=[["Region Norr",/\b(?:norr|norra)\b/],["Region Syd",/\b(?:syd|sodra)\b/],
+    ["Region Väst",/\b(?:vast|vastra)\b/],["Region Öst",/\b(?:ost|ostra)\b/]];
+  const matches=options.filter(([,re])=>re.test(n));
+  return matches.length===1 ? matches[0][0] : "";
+}
+function hockeyKnownOrganiser(game){
+  const name=String(game.series || "");
+  for(const value of [game.adminHost,name.includes(",") ? name.split(",").at(-1) : ""]){
+    const n=hockeyNorm(value);
+    if(n==="svenska ishockeyforbundet") return {scope:"Nationell",region:"",district:""};
+    if(["iihf","international ice hockey federation","chl","champions hockey league"].includes(n))
+      return {scope:"Internationell",region:"",district:""};
+    if(/^region (?:norr|norra|syd|sodra|vast|vastra|ost|ostra)$/.test(n))
+      return {scope:"Regional",region:hockeyDirection(n),district:""};
+    if(n.endsWith(" ishockeyforbund")){
+      const pairs=hockeyDistrictPairs(n);
+      if(pairs.length) return {scope:"Distrikt",region:hockeyRegionOf(pairs),
+        district:pairs.length===1 ? pairs[0][1] : "Gemensamma distriktsserier"};
     }
   }
   return null;
 }
-function hockeyRegion(host){
-  const n=String(host || "").trim().toLocaleLowerCase("sv");
-  return HOCKEY_DISTRICTS.find(([r])=>r.toLocaleLowerCase("sv")===n)?.[0] ||
-    hockeyDistrict(host)?.region || "";
+function hockeyInternationalCompetition(name){
+  return /\bchl\b|champions hockey league|\bjvm\b|\bu\d{2}[- ]vm\b|(?<!lilla )\bvm\b|\biihf\b|world (?:junior|championship)|euro hockey tour|lidl hockey games|\blandskamp|\blandslag|\b(?:four|five|4|5)[- ]nations\b|olympiska/.test(hockeyNorm(name));
+}
+function hockeyNationalCompetition(name){
+  const n=hockeyNorm(name);
+  return /\b(?:shl|sdhl|ndhl)\b|hockeyallsvenskan|hockeyettan|svenska universitetshockeyligan|\bnationell\b/.test(n) && !/\b(?:till|infor)\b/.test(n);
+}
+function hockeyRepresentativePairs(game){
+  const pairs=new Map();
+  for(const side of ["home","away"]){
+    const clubs=String(game[side+"Clubs"] || "").split(",").map(hockeyNorm).filter(Boolean);
+    for(const n of clubs.length ? clubs : [hockeyNorm(game[side+"Name"])]){
+      let pair=HOCKEY_REPRESENTATIVES[n];
+      if(!pair){
+        for(const [alias,candidate] of Object.entries(HOCKEY_REPRESENTATIVES)){
+          if(new RegExp("^"+hockeyWordPattern(alias)+" (?:p|f|bla|gul|vit|rod|svart|tv-puck.*|team \\d+.*|u\\d+)$").test(n)){
+            pair=candidate;break;
+          }
+        }
+      }
+      if(pair) pairs.set(pair.join("|"),pair);
+    }
+  }
+  return [...pairs.values()];
+}
+function hockeyAuthoritativeScope(game,knownRepresentative=false,knownRegion=""){
+  const n=hockeyNorm(game.series);
+  const org=hockeyKnownOrganiser(game);
+  if(/tv[- ]?pucken/.test(n) && !n.includes("forberedande"))
+    return {scope:"Nationell",region:"",district:""};
+  const reps=hockeyRepresentativePairs(game);
+  if(knownRepresentative || reps.length || /distriktslag|(?:tvp|tv[- ]?pucken)\s+forberedande/.test(n)){
+    const region=org?.region || (reps.length ? hockeyRegionOf(reps) : "") || knownRegion || hockeyDirection(n) || hockeyRegionOf(hockeyDistrictPairs(n));
+    return {scope:"Regional",region,district:""};
+  }
+  if(org?.scope==="Nationell" && hockeyInternationalCompetition(n))
+    return {scope:"Internationell",region:"",district:""};
+  return org;
 }
 function catalogueAgeRank(group,fallback){
   if(group==="Senior herr") return 200;
@@ -2043,34 +2133,49 @@ function hockeySeriesPath(entry){
 }
 function fallbackHockeySeries(game){
   const base=hockeyRanking(game);
-  let scope=base.category==="Övrigt" ? "Oklassificerat" : base.category;
   const host=game.adminHost || "";
-  const d=hockeyDistrict(host) || hockeyDistrict(String(game.series || "").split(",").at(-1));
-  let region=hockeyRegion(host) || d?.region || "";
-  let district=d?.district || "";
   const name=String(game.series || "");
-  const nationalTVP=/tv[- ]?pucken/i.test(name) && !/förberedande/i.test(name);
-  // District selections have a regional priority, including when the district
-  // itself is the reported organiser. The national TV-pucken is the exception.
-  const representative=/distriktslag|tvp förberedande/i.test(name) ||
-    [game.homeClubs,game.awayClubs,game.homeName,game.awayName].some(value=>
-      String(value || "").split(",").some(club=>
-        /^(?:Blekinge|Bohuslän\/Dal|Dalarna|Gotland|Gästrikland|Göteborg|Hälsingland|Jämtland\/Härjedalen|Medelpad|Norrbotten|Skåne|Småland|Stockholm|Södermanland|Uppland|Värmland|Västerbotten|Västergötland|Västmanland|Ångermanland|Örebro län|Östergötland)(?: (?:P|F|Blå|Gul|Vit|TV-puck.*|Team \d+.*))?$/i.test(club.trim())));
-  if(representative && !nationalTVP && scope!=="Internationell"){scope="Regional";district="";}
-  else if(d && scope==="Oklassificerat") scope="Distrikt";
+  const authority=hockeyAuthoritativeScope(game);
+  let scope=authority?.scope || (base.category==="Övrigt" ? "Oklassificerat" : base.category);
+  let region=authority?.region || "";
+  const district=authority?.district || "";
   if(!region && (scope==="Regional" || scope==="Distrikt")){
-    const match=/\b(?:region(?:al)?\s+)(norr|norra|syd|södra|väst|västra|öst|östra)\b/i.exec(name);
-    if(match) region={"norr":"Region Norr","norra":"Region Norr","syd":"Region Syd","södra":"Region Syd","väst":"Region Väst","västra":"Region Väst","öst":"Region Öst","östra":"Region Öst"}[match[1].toLowerCase()];
+    region=hockeyDirection(name) || hockeyRegionOf(hockeyDistrictPairs(name));
   }
   let gender=base.gender,ageRank=Math.floor((base.rank%1000000)/100);
   if(gender==="Rekreation/veteran"){gender="Rekreation";ageRank=0;}
   else if(gender==="Ej angivet"){gender="Övrigt";ageRank=1;}
   const priority=4-HOCKEY_SCOPE_ORDER.indexOf(scope);
   const entry={key:seriesKey(game),name:name || "Okänd serie",url:game.seriesUrl || "",host,
-    scope,region,district,gender,ageRank,rank:priority*1000000+ageRank*100+base.rank%100,
+    scope,region,district,gender,ageRank,authority,rank:priority*1000000+ageRank*100+base.rank%100,
     level:base.level};
   entry.path=hockeySeriesPath(entry);
   return entry;
+}
+function setHockeyEntryScope(entry,authority){
+  entry.scope=authority.scope;
+  entry.region=authority.region;
+  entry.district=authority.district;
+  entry.rank=(4-HOCKEY_SCOPE_ORDER.indexOf(entry.scope))*1000000+entry.ageRank*100+entry.rank%100;
+  entry.path=hockeySeriesPath(entry);
+}
+function inheritHockeyOrganiser(entries){
+  const paths=new Map();
+  const idOf=e=>/\/(\d+)$/.exec(String(e.url || "").split("?")[0].replace(/\/$/,""))?.[1];
+  for(const entry of entries){
+    const id=idOf(entry);
+    const evidence=entry.authority || (hockeyInternationalCompetition(entry.name) ?
+      {scope:"Internationell",region:"",district:""} : hockeyNationalCompetition(entry.name) ?
+      {scope:"Nationell",region:"",district:""} : null);
+    if(!id || !evidence) continue;
+    if(!paths.has(id)) paths.set(id,new Map());
+    paths.get(id).set(JSON.stringify([evidence.scope,evidence.region,evidence.district]),evidence);
+  }
+  for(const entry of entries){
+    if(entry.authority || hockeyInternationalCompetition(entry.name) || hockeyNationalCompetition(entry.name)) continue;
+    const candidates=paths.get(idOf(entry));
+    if(candidates?.size===1) setHockeyEntryScope(entry,[...candidates.values()][0]);
+  }
 }
 async function loadHockeySeriesCatalog(){
   hockeySeriesEntries=new Map();
@@ -2087,10 +2192,14 @@ async function loadHockeySeriesCatalog(){
       const fromMarker=String(row.Classification || "").match(/(?:^|; )V7\.1 tidigare åldersgrupp: ([^;]+)/)?.[1];
       const previousGender=gender!==row.AgeGroup ? row.AgeGroup :
         fromMarker && catalogueDefaultGender(fromMarker,game)===gender ? fromMarker : "";
-      const priority=4-HOCKEY_SCOPE_ORDER.indexOf(row.Scope);
+      const authority=hockeyAuthoritativeScope(game,
+        String(row.Classification || "").includes("Distriktslag i matchunderlaget"),row.Region);
+      const scope=authority?.scope || row.Scope;
+      const priority=4-HOCKEY_SCOPE_ORDER.indexOf(scope);
       const entry={key:seriesKey(game),name:row.SerieName,url:row.SerieLink,host:row.AdminHost,
-        scope:row.Scope,region:row.Region,district:row.District,gender,previousGender,
-        ageRank,rank:priority*1000000+ageRank*100+Number(row.Rank)%100,level:row.Level};
+        scope,region:authority?.region ?? row.Region,district:authority?.district ?? row.District,gender,previousGender,
+        ageRank,authority,knownRepresentative:String(row.Classification || "").includes("Distriktslag i matchunderlaget"),
+        rank:priority*1000000+ageRank*100+Number(row.Rank)%100,level:row.Level};
       entry.path=hockeySeriesPath(entry);
       if(!entry.url && entry.host) entry.legacyKey=seriesKey({...game,adminHost:""});
       hockeySeriesEntries.set(entry.key,entry);
@@ -2104,14 +2213,30 @@ async function loadHockeySeriesCatalog(){
   // Catalogue entries without an ID or organiser can adopt the organiser of a current match.
   for(const game of hockeyRawSeries){
     const key=seriesKey(game);
-    if(hockeySeriesEntries.has(key)) continue;
+    const current=hockeySeriesEntries.get(key);
+    if(current){
+      // A raw match can provide explicit evidence missing from an older
+      // catalogued row, e.g. a newly populated administrator.
+      const candidate=hockeyAuthoritativeScope({...game,adminHost:current.host || game.adminHost},
+        current.knownRepresentative,current.region);
+      if(candidate && (!current.authority || candidate.scope==="Regional" && hockeyRepresentativePairs(game).length)){
+        current.authority=candidate;
+        if(!current.host && game.adminHost) current.host=game.adminHost;
+        setHockeyEntryScope(current,candidate);
+      }
+      continue;
+    }
     const oldKey=seriesKey({...game,adminHost:""});
     const old=!game.seriesUrl && hockeySeriesEntries.get(oldKey);
     if(old && !old.host){
       hockeySeriesEntries.delete(oldKey);
-      hockeySeriesEntries.set(key,{...old,key,host:game.adminHost,legacyKey:oldKey});
+      const entry={...old,key,host:game.adminHost,legacyKey:oldKey};
+      const authority=hockeyAuthoritativeScope(game,old.knownRepresentative,old.region);
+      if(authority){entry.authority=authority;setHockeyEntryScope(entry,authority);}
+      hockeySeriesEntries.set(key,entry);
     } else hockeySeriesEntries.set(key,fallbackHockeySeries(game));
   }
+  inheritHockeyOrganiser([...hockeySeriesEntries.values()]);
   console.info("[LocalSport] Ishockeyserier:",hockeySeriesEntries.size);
 }
 function hockeyGroupRule(path){return "g:"+JSON.stringify(path);}
@@ -2211,7 +2336,7 @@ function makeHockeyTree(){
   const groupOrder=(name,depth,entry)=>{
     if(depth===0) return name==="Oklassificerat" ? 9 : HOCKEY_SCOPE_ORDER.indexOf(name);
     if(entry.path.length-1===depth) return -entry.ageRank;
-    if(depth===1) return name===HOCKEY_REGION_UNKNOWN ? 9 : 0;
+    if(depth===1) return hockeyRegionOrder(name);
     if(depth===2) return name==="Regionala serier" ? -1 : 0;
     return 0;
   };
@@ -2271,7 +2396,7 @@ function buildHockeySeriesTree(){
       addGroups(content,child);
       details.appendChild(content);parent.appendChild(details);
     }
-    for(const entry of node.leaves.sort((a,b)=>b.rank-a.rank || a.name.localeCompare(b.name,"sv") || a.key.localeCompare(b.key))){
+    for(const entry of node.leaves.sort(compareHockeySeriesOrder)){
       const label=document.createElement("label");
       const check=checkbox([entry],enabled=>{
         hockeySeriesRules.set(hockeyLeafRule(entry.key),enabled);

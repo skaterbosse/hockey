@@ -4,7 +4,8 @@
 ID + exact series name is the identity (one Swehockey ID can cover many groups).
 No existing series is removed. V7.1 defaults unspecified youth/senior gender
 to boys/men, preserving explicitly classified girls, women and mixed teams.
-New series are classified using organiser, name and mapped district teams.
+V7.3: known administering federation determines the competition scope.
+Apply the same rule to existing rows and newly discovered series.
 Standalone: Python 3.10+, standard library only; no online requests.
 """
 import argparse
@@ -180,51 +181,172 @@ def league_info(name):
     return 30,""
 
 
-def classify(name, host, rows, club_geo):
-    n,h=norm(name),norm(host)
-    explicit_district=district_hits(host)
-    if not explicit_district and "," in name and "ishockeyforbund" in norm(name.rsplit(",",1)[-1]):
-        explicit_district=district_hits(name.rsplit(",",1)[-1])
-    named_district=district_hits(name)
-    host_region=direction(host) if "region" in h else ""
-    named_region=direction(name) if re.search(r"\bregion(?:al)?\b",n) else ""
-    reps=set();geo=set()
+# Only actual, known international competitions / national-team play are
+# high-priority based on their names, not an adjective in a club cup's invitation.
+INTERNATIONAL_RE = re.compile(
+    r"\bchl\b|champions hockey league|\bjvm\b|\bu\d{2}[- ]vm\b|(?<!lilla )\bvm\b|"
+    r"\biihf\b|world (?:junior|championship)|euro hockey tour|lidl hockey games|"
+    r"\blandskamp|\blandslag|\b(?:four|five|4|5)[- ]nations\b|olympiska")
+NATIONAL_RE = re.compile(
+    r"\b(?:shl|sdhl|ndhl)\b|hockeyallsvenskan|hockeyettan|svenska universitetshockeyligan|\bnationell\b")
+
+
+def tvp_final(name):
+    n=norm(name)
+    return bool(re.search(r"tv[- ]?pucken",n)) and "forberedande" not in n
+
+
+def district_selection_name(name):
+    return bool(re.search(r"distriktslag|(?:tvp|tv[- ]?pucken)\s+forberedande",norm(name)))
+
+
+def known_organiser(name, host):
+    """Use a recognized explicit host, or the organizer's name after a comma.
+    No inference from participant names, a tournament's abbreviation or ID.
+    """
+    for value in [host, name.rsplit(",",1)[-1] if "," in name else ""]:
+        n=norm(value).strip()
+        if n=="svenska ishockeyforbundet":
+            return "Nationell","","","Administrerande riksförbund"
+        if n in ("iihf","international ice hockey federation","chl","champions hockey league"):
+            return "Internationell","","","Administrerande internationell organisation"
+        if re.fullmatch(r"region (?:norr|norra|syd|sodra|vast|vastra|ost|ostra)",n):
+            return "Regional",direction(n),"","Administrerande region"
+        if n.endswith(" ishockeyforbund"):
+            pairs=district_hits(n)
+            if pairs:
+                return "Distrikt",region_of(pairs),(next(iter(pairs))[1] if len(pairs)==1 else "Gemensamma distriktsserier"),"Administrerande distrikt"
+    return None
+
+
+def representative_pairs(rows):
+    pairs=set()
     for row in rows:
         for side in ("home","away"):
             clubs=[s.strip() for s in row.get(side+"_club_list","").split(",") if s.strip()]
             for club in clubs or [row.get(side+"_team","")]:
-                if representative(club):reps.add(representative(club))
-                if club in club_geo:geo.add(club_geo[club])
-    international=bool(re.search(r"\binternationell\b|\binternational\b|\bchl\b|champions hockey league|\bjvm\b|\bu\d{2}[- ]vm\b|(?<!lilla )\bvm\b|\biihf\b|world (?:junior|championship)|euro hockey tour|lidl hockey games|\blandskamp|\blandslag|\b(?:four|five|4|5)[- ]nations\b|olympiska",n+" "+h))
-    tvp=bool(re.search(r"tv[- ]?pucken",n)) and "forberedande" not in n
-    national=bool(re.search(r"\b(?:shl|sdhl|ndhl)\b|hockeyallsvenskan|hockeyettan|svenska universitetshockeyligan|\bnationell\b",n)) and not re.search(r"\b(?:till|infor)\b",n)
-    regional=bool(re.search(r"\bregion(?:al)?\b|hockeytvaan|hockeytrean|alltrean|allettan|\b(?:kval|play off)\b.*\bnationell\b|\b[uj]\s*\d{2}.*division [12].*\b(?:vastra|ostra|norr|syd)\b",n))
-    # National cup competition itself is national; preparatory district-team games are regional.
+                pair=representative(club)
+                if pair:
+                    pairs.add(pair)
+    return pairs
+
+
+def authoritative_scope(name, host, *, is_representative=False, rep_region=""):
+    """Return a path only when there is positive evidence from the organizer
+    or from an explicit representative competition. No series-ID overrides.
+    """
+    organiser=known_organiser(name,host)
+    if tvp_final(name):
+        return "Nationell","","","TV-pucken"
+    if is_representative or district_selection_name(name):
+        region=(organiser[1] if organiser else "") or rep_region or UNKNOWN_REGION
+        return "Regional",region,"","Distriktslag i matchunderlaget"
+    if organiser:
+        # National federations may administer official international events.
+        # A district's or region's club competition keeps its organizer level.
+        if organiser[0]=="Nationell" and INTERNATIONAL_RE.search(norm(name)):
+            return "Internationell","","","Internationellt mästerskap / landslagstävling"
+        return organiser
+    return None
+
+
+def classify(name, host, rows, club_geo):
+    n=norm(name)
+    named_district=district_hits(name)
+    named_region=direction(name) if re.search(r"\bregion(?:al)?\b",n) else ""
+    reps=representative_pairs(rows)
+    geo=set()
+    for row in rows:
+        for side in ("home","away"):
+            clubs=[s.strip() for s in row.get(side+"_club_list","").split(",") if s.strip()]
+            geo.update(club_geo[club] for club in (clubs or [row.get(side+"_team","")]) if club in club_geo)
+    path=authoritative_scope(name,host,is_representative=bool(reps),
+        rep_region=named_region or region_of(reps or named_district or geo))
     region="";district=""
-    if international:scope,reason="Internationell","Tävlingsnamn"
-    elif tvp:scope,reason="Nationell","TV-pucken"
-    elif reps or re.search(r"distriktslag|tvp forberedande",n):
-        scope,reason="Regional","Distriktslag i matchunderlaget"
-        region=host_region or (region_of(explicit_district) if explicit_district else "") or named_region or region_of(reps or named_district or geo)
-    elif "svenska ishockeyforbundet" in h or national or "svenska ishockeyforbundet" in n:
-        scope,reason="Nationell","Förbund eller nationell serie"
-    elif host_region:
-        scope,region,reason="Regional",host_region,"Administrerande region"
-    elif explicit_district:
-        scope,region,reason="Distrikt",region_of(explicit_district),"Administrerande distrikt"
-        district=next(iter(explicit_district))[1] if len(explicit_district)==1 else "Gemensamma distriktsserier"
-    elif regional:
+    if path:
+        scope,region,district,reason=path
+    elif INTERNATIONAL_RE.search(n):
+        scope,reason="Internationell","Tävlingsnamn"
+    elif NATIONAL_RE.search(n) and not re.search(r"\b(?:till|infor)\b",n):
+        scope,reason="Nationell","Nationell serie"
+    elif re.search(r"\bregion(?:al)?\b|hockeytvaan|hockeytrean|alltrean|allettan|\b(?:kval|play off)\b.*\bnationell\b|\b[uj]\s*\d{2}.*division [12].*\b(?:vastra|ostra|norr|syd)\b",n):
         scope,region,reason="Regional",named_region or direction(name) or region_of(named_district or geo),"Regionalt serienamn / deltagande klubbar"
     elif named_district or (geo and len({p[0] for p in geo})==1):
         pairs=named_district or geo
         scope,region,reason="Distrikt",region_of(pairs),"Distrikt i serienamn / deltagande klubbar"
         district=next(iter(pairs))[1] if len(pairs)==1 else "Gemensamma distriktsserier"
-    else:scope,reason="Oklassificerat","Organisation ej fastställd"
+    else:
+        scope,reason="Oklassificerat","Organisation ej fastställd"
     age,age_rank=age_info(name)
     league,level=league_info(name)
     return {"Scope":scope,"Region":region,"District":district,"AgeGroup":age,"AgeRank":str(age_rank),
             "Rank":str(SCOPES[scope]*1000000+age_rank*100+league),"Level":level,
             "Classification":"Automatisk: "+reason}
+
+
+def stored_representative(row):
+    # The full-season source can contain evidence unavailable in today's window.
+    return ("Distriktslag i matchunderlaget" in row["Classification"] or
+            district_selection_name(row["SerieName"]))
+
+
+def row_authority(row, rows=()):
+    reps=representative_pairs(rows)
+    is_rep=stored_representative(row) or bool(reps)
+    actual_region=region_of(reps) if reps else ""
+    # Preserve previously verified region, including when a district selection
+    # has no match rows in the rolling window.
+    rep_region=actual_region or row["Region"]
+    return authoritative_scope(row["SerieName"],row["AdminHost"],
+                              is_representative=is_rep,rep_region=rep_region)
+
+
+def set_scope(row, path):
+    scope,region,district,reason=path
+    old=(row["Scope"],row["Region"],row["District"])
+    if old==(scope,region,district):
+        return False
+    row.update(Scope=scope,Region=region,District=district,
+               Rank=str(SCOPES[scope]*1000000+int(row["AgeRank"])*100+int(row["Rank"])%100))
+    row["Classification"]+="; V7.3 "+reason+" (tidigare "+old[0]+")"
+    return True
+
+
+def strong_name(row):
+    n=norm(row["SerieName"])
+    return bool(INTERNATIONAL_RE.search(n) or
+                (NATIONAL_RE.search(n) and not re.search(r"\b(?:till|infor)\b",n)))
+
+
+def inherit_authority(entries, observed):
+    """For generic groups without their own organizer, inherit only a
+    unanimous path among groups with positive organizer evidence. Never
+    overwrite a conflicting explicit path or a distinct named competition.
+    """
+    paths=collections.defaultdict(set)
+    for row in entries:
+        sid=row["SerieId"]
+        path=row_authority(row,observed.get(row_key(row),()))
+        if not sid:
+            continue
+        if path:
+            paths[sid].add(path[:3])
+        elif strong_name(row):
+            # A different clearly named competition sharing an ID is
+            # counter-evidence; do not infer a path for unnamed groups.
+            scope="Internationell" if INTERNATIONAL_RE.search(norm(row["SerieName"])) else "Nationell"
+            paths[sid].add((scope,"",""))
+    # Defer ambiguous parent IDs: a shared ID is not independent evidence
+    # that the groups have identical classification.
+    changes=[]
+    for row in entries:
+        candidates=paths.get(row["SerieId"],set())
+        if len(candidates)!=1 or row_authority(row,observed.get(row_key(row),())) or strong_name(row):
+            continue
+        scope,region,district=next(iter(candidates))
+        if set_scope(row,(scope,region,district,"Entydig administratör för grupper med samma serie-ID")):
+            changes.append(row)
+    return changes
 
 
 def valid_date(value):
@@ -251,6 +373,7 @@ def main():
     fields=list(dict.fromkeys(fields+FIELDS))
     existing={}
     reclassified=0
+    scope_changes={}
     for row in entries:
         if not row["SerieName"] or row["Scope"] not in SCOPES or not row["AgeGroup"]:
             raise ValueError("Ogiltig befintlig serie: "+repr(row))
@@ -258,6 +381,10 @@ def main():
         if key in existing:raise ValueError(f"Dubblett i befintligt serieregister: {key}")
         existing[key]=row
         reclassified+=int(apply_default_gender(row,migrating=True))
+        path=row_authority(row)
+        if path:
+            old=row["Scope"]
+            if set_scope(row,path):scope_changes[key]=(old,row)
         row["Matchrader_senaste_fonster"]="0"
     games,_=read_csv(args.games,["date","series_name","link_to_series","admin_host","home_team","away_team","home_club_list","away_club_list"])
     clubs,_=read_csv(args.clubs,["Club_Org","Home_arena_list"])
@@ -298,9 +425,9 @@ def main():
             paths={(r["Scope"],r["Region"],r["District"]) for r in siblings}
             ages={(r["AgeGroup"],r["AgeRank"]) for r in siblings}
             inherited=[]
-            if len(paths)==1:
+            if len(paths)==1 and not any(row_authority(r) or strong_name(r) for r in siblings):
                 scope,region,district=next(iter(paths))
-                if scope!="Oklassificerat" and "Distriktslag i matchunderlaget" not in item["Classification"]:
+                if scope!="Oklassificerat" and not row_authority(item,rows) and not strong_name(item):
                     # Same parent competition (e.g. a cup's new playoff group).
                     item.update(Scope=scope,Region=region,District=district)
                     inherited.append("tävlingsnivå")
@@ -318,14 +445,23 @@ def main():
             entries.append(item);existing[key]=item;new.append(item)
         elif not item["AdminHost"] and host:
             item["AdminHost"]=host;hosts_added+=1
-            suggested=classify(name,host,rows,club_geo)
-            if (item["Scope"],item["Region"],item["District"]) != (suggested["Scope"],suggested["Region"],suggested["District"]):
-                print(f"GRANSKA: ny administratör {host} för {name}; befintlig klassificering bevaras.")
+        path=row_authority(item,rows)
+        if path:
+            old=item["Scope"]
+            if set_scope(item,path):
+                scope_changes.setdefault(row_key(item),(old,item))
         dates=[r["date"] for r in rows]
         oldfirst=item.get("ForstaDatum",""); oldlast=item.get("SistaDatum","")
         item["ForstaDatum"]=min(dates+([oldfirst] if valid_date(oldfirst) else []))
         item["SistaDatum"]=max(dates+([oldlast] if valid_date(oldlast) else []))
         item["Matchrader_senaste_fonster"]=str(len(rows))
+    before_inherit={row_key(r):r["Scope"] for r in entries}
+    for item in inherit_authority(entries,groups):
+        key=row_key(item)
+        scope_changes.setdefault(key,(before_inherit[key],item))
+    print(f"Administratörsstyrda nivåändringar: {len(scope_changes)}")
+    for old,item in scope_changes.values():
+        print(f"NIVÅ: {item['SerieName']} | {old} -> {item['Scope']} | {item['Region']} {item['District']}")
     print(f"Matchrader: {len(games)}; aktuella serieposter: {len(groups)}")
     print(f"Nya: {len(new)}; kompletterade administratörer: {hosts_added}; totalt: {len(entries)}")
     print(f"Befintliga inom herr/pojk efter standardklassning: {reclassified}")
