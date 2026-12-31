@@ -289,13 +289,13 @@ body.map-view #groupSlot{display:none;}
 }
 .leaflet-popup-content{font-size:13px;line-height:1.3;}
 .field-label{
-  background:rgba(0,0,0,.9);
-  border:1px solid var(--hair);
+  background:#000;
+  border:1px solid #333;
   border-radius:4px;
   padding:2px 4px;
   font-size:12px;
   font-weight:700;
-  color:var(--text);
+  color:#fff;
   box-shadow:0 1px 3px rgba(0,0,0,.35);
 }
 
@@ -310,6 +310,88 @@ body.map-view .group-slot{
   display:none !important;
 }
 
+/* Each name/logo row has its own tight black background. Only the
+   maximum width of the name is increased; short names remain compact. */
+.field-label.arena-label-managed{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  box-sizing:border-box;
+  width:max-content;
+  min-width:0;
+  max-width:min(420px, var(--arena-label-available-width, calc(100vw - 24px)));
+  margin:0 !important;
+  padding:0;
+  border:0;
+  background:transparent;
+  box-shadow:none;
+  filter:drop-shadow(0 1px 2px rgba(0,0,0,.4));
+  white-space:normal;
+  overflow-wrap:anywhere;
+  visibility:hidden;
+  transition:none !important;
+}
+.field-label.arena-label-managed::before{display:none;}
+.field-label.arena-label-managed.is-positioned{visibility:visible;}
+.arena-labels-moving .field-label.arena-label-managed{visibility:hidden !important;}
+.field-label .arena-label-row{
+  flex:0 0 auto;
+  box-sizing:border-box;
+  width:max-content;
+  max-width:100%;
+  min-width:0;
+  background:#000;
+  border-radius:0 4px 4px 0;
+}
+.field-label .arena-club-name{
+  padding:3px 4px;
+  border-top-left-radius:4px;
+  line-height:1.35;
+}
+.field-label:not(.has-clubs) .arena-club-name{
+  border-bottom-left-radius:4px;
+}
+.field-label .arena-club-logos{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  width:max-content;
+  min-width:0;
+  max-width:100%;
+}
+.field-label .arena-club-logo-row{
+  display:flex;
+  flex-wrap:nowrap;
+  align-items:center;
+  gap:3px;
+  padding:2px 4px 3px;
+}
+.field-label .arena-club-logo-row:last-child{
+  border-bottom-left-radius:4px;
+}
+.arena-club-logo{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  flex:0 1 auto;
+  max-width:100%;
+  min-width:0;
+}
+.arena-club-logo img{
+  display:block;
+  width:32.5px;
+  height:32.5px;
+  max-width:100%;
+  object-fit:contain;
+}
+.arena-club-logo .arena-club-fallback{
+  font-size:10px;
+  max-width:112px;
+  color:#fff;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.arena-club-logo [hidden]{display:none !important;}
 /* v14.2 minimal fixes */
 .hint{
   user-select:none !important;
@@ -1135,6 +1217,11 @@ const HOCKEY_DATA_URL = "./data/hockey_games.csv";
 const HOCKEY_ARENAS_URL = "./scripts/Arenas.csv";
 const HOCKEY_CLUBS_URL = "./scripts/Clubs.txt";
 const HOCKEY_LOGOS_URL = "./data/hockey_club_logos.json";
+const ARENA_CLUB_CATALOG_URL = "./data/ArenaClubCatalog.json";
+let arenaClubCatalog = new Map();
+let arenaClubDisplayOverrides = new Map();
+let arenaClubDisplayPriorities = new Map();
+let hockeyMapClubLogos = new Map();
 const SETTINGS_SPORT_KEY = "localsport_sport_v1";
 const SETTINGS_HOCKEY_SERIES_KEY = "localsport_hockey_series_filter_v1";
 const SPORT_LABEL = { hockey: "ishockey", football: "fotboll" };
@@ -1196,6 +1283,11 @@ let map = null;
 let currentMarker = null;
 let maxDistanceRing = null;
 let arenaLayer = null;
+let arenaLabelRecords = [];
+let arenaLabelLeaders = null;
+let arenaLabelFrame = 0;
+let arenaLabelObserver = null;
+let arenaLabelMotion = false;
 let locationPickerCircle = null;
 let locationPickerActive = false;
 let clusterLocations = [];
@@ -1346,6 +1438,16 @@ function parseClusterCoordinate(value){
   return {lat, lon};
 }
 
+function footballArenaKey(name,lat,lon,area=""){
+  const ids=[...new Set(String(area).match(/\d+/g)||[])].sort((a,b)=>Number(a)-Number(b)).join(",") || "?";
+  return "football:"+ids+":"+name+"@"+lat.toFixed(6)+","+lon.toFixed(6);
+}
+function closestFootballLocation(items,lat,lon){
+  if(!items.length || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  const ranked=items.map(item=>({item,dist:(item.lat-lat)**2+((item.lon-lon)*0.55)**2}))
+    .sort((a,b)=>a.dist-b.dist);
+  return ranked[0].dist<=0.0004 && (ranked.length===1 || ranked[0].dist<ranked[1].dist) ? ranked[0].item : null;
+}
 async function buildLocationOptions(){
   const byCluster = new Map();
 
@@ -1392,13 +1494,15 @@ async function buildLocationOptions(){
         }
 
         const coord = parseClusterCoordinate(coordText);
-        if(!clusterName || !coord){
+        if(!clusterName || !coord || !validCoordinates(coord.lat,coord.lon)){
           skippedRows++;
           continue;
         }
 
-        if(!byCluster.has(clusterName)){
-          byCluster.set(clusterName, {
+        const key=footballArenaKey(clusterName,coord.lat,coord.lon,row[0]);
+        if(!byCluster.has(key)){
+          byCluster.set(key, {
+            key,
             type: "cluster",
             name: clusterName,
             lat: coord.lat,
@@ -1421,8 +1525,10 @@ async function buildLocationOptions(){
     for(const game of allGames){
       if(game.sport !== "football" || !game.cluster || !Number.isFinite(game.lat) || !Number.isFinite(game.lon)) continue;
 
-      if(!byCluster.has(game.cluster)){
-        byCluster.set(game.cluster, {
+      const key=footballArenaKey(game.cluster,game.lat,game.lon);
+      if(!byCluster.has(key)){
+        byCluster.set(key, {
+          key,
           type: "cluster",
           name: game.cluster,
           lat: game.lat,
@@ -1435,7 +1541,17 @@ async function buildLocationOptions(){
     console.info(`[LocalSport] Fallback-kluster från matcher: ${byCluster.size}`);
   }
 
-  const footballLocations = [...byCluster.values()].map(item => ({...item, id:item.name, sport:"football"}));
+  const footballLocations = [...byCluster.values()].map(item => ({...item, id:item.key, sport:"football"}));
+  const byName=new Map();
+  for(const item of footballLocations){
+    if(!byName.has(item.name)) byName.set(item.name,[]);
+    byName.get(item.name).push(item);
+  }
+  for(const game of allGames){
+    if(game.sport!=="football") continue;
+    const known=closestFootballLocation(byName.get(game.cluster)||[],game.lat,game.lon);
+    game.arenaKey=known?.key || footballArenaKey(game.cluster,game.lat,game.lon);
+  }
   clusterLocations = [...footballLocations, ...hockeyArenaLocations.map(item => ({
     ...item, id:item.key, type:"cluster", sport:"hockey"
   }))].sort((a,b) => a.name.localeCompare(b.name, "sv"));
@@ -1458,7 +1574,8 @@ async function buildLocationOptions(){
     if(!items.length) continue;
     options.push(`<optgroup label="${sport === "hockey" ? "Ishockey" : "Fotboll"}">`);
     for(const item of items){
-      options.push(`<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}${item.city ? " · " + escapeHtml(item.city) : ""}</option>`);
+      const detail=item.city || (sport==="football" && byName.get(item.name)?.length>1 ? item.address : "");
+      options.push(`<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}${detail ? " · " + escapeHtml(detail) : ""}</option>`);
     }
     options.push("</optgroup>");
   }
@@ -1471,7 +1588,8 @@ async function buildLocationOptions(){
     select.value = "__custom__";
     applyCurrentLocation(saved);
   } else if(saved.type === "cluster"){
-    const found = clusterLocations.find(item => item.id === (saved.id || saved.name));
+    const found = clusterLocations.find(item => item.id === (saved.id || saved.name)) ||
+      closestFootballLocation(byName.get(saved.name)||[],Number(saved.lat),Number(saved.lon));
     if(found){
       select.value = found.id;
       applyCurrentLocation(found);
@@ -1532,6 +1650,7 @@ function startLocationPickerMap(){
   document.body.classList.add("location-picker-mode");
   setLocationPickerMapControl();
 
+  clearArenaLabelLayout();
   if(arenaLayer) arenaLayer.clearLayers();
   if(currentMarker && map.hasLayer(currentMarker)) map.removeLayer(currentMarker);
 
@@ -2796,6 +2915,17 @@ function initMap(){
     maxClusterRadius:46
   }).addTo(map);
 
+  // Keep the true arena coordinates. Only the tooltip may be displaced.
+  if(typeof L.layerGroup === "function") arenaLabelLeaders = L.layerGroup().addTo(map);
+  map.on("movestart zoomstart", () => {
+    arenaLabelMotion = true;
+    suspendArenaLabels();
+  });
+  map.on("moveend zoomend", () => {
+    arenaLabelMotion = false;
+    scheduleArenaLabels();
+  });
+  map.on("resize", scheduleArenaLabels);
   updateMaxDistanceRing();
 }
 
@@ -2806,7 +2936,14 @@ function allKnownArenas(){
       byArena.set(item.key,{...item,sport:"hockey",active:false,games:0});
     }
   }
-  // Existing football behaviour: arenas observed in the available match file.
+  if(sportAllowed("football")){
+    for(const item of clusterLocations){
+      if(item.sport!=="football") continue;
+      const key=item.key;
+      byArena.set(key,{...item,key,active:false,games:0});
+    }
+  }
+  // Also retain match arenas not currently in the static register.
   for(const game of allGames){
     if(!sportAllowed(game.sport)) continue;
     if(!byArena.has(game.arenaKey)){
@@ -2844,12 +2981,268 @@ function goToArenaFromMap(arenaKey){
 }
 
 
+async function loadArenaClubCatalog(){
+  arenaClubCatalog = new Map();
+  arenaClubDisplayOverrides = new Map();
+  arenaClubDisplayPriorities = new Map();
+  try{
+    const response = await fetch(ARENA_CLUB_CATALOG_URL,{cache:"no-store"});
+    if(!response.ok) throw new Error("HTTP "+response.status);
+    const data = JSON.parse(await response.text());
+    if(data.schemaVersion!==1 || !data.arenas || typeof data.arenas!=="object" || Array.isArray(data.arenas))
+      throw new Error("Ogiltigt arenaklubbregister");
+    function loadEntries(input,target,keyPattern){
+      if(!input || typeof input!=="object" || Array.isArray(input)) return;
+      for(const [key,items] of Object.entries(input)){
+        if(!keyPattern.test(key) || !Array.isArray(items)) continue;
+        const seen = new Set();
+        const clubs = items.filter(c=>{
+          if(!c || typeof c.id!=="string" || !c.id || typeof c.name!=="string" || !c.name || seen.has(c.id)) return false;
+          seen.add(c.id);
+          return true;
+        });
+        if(clubs.length) target.set(key,clubs);
+      }
+    }
+    loadEntries(data.arenas,arenaClubCatalog,/^(football:|hockey:(?:cluster|arena):)/);
+    loadEntries(data.mapDisplayOverrides,arenaClubDisplayOverrides,/^hockey:(?:cluster|arena):\d+$/);
+    loadEntries(data.mapDisplayPriorities,arenaClubDisplayPriorities,/^hockey:(?:cluster|arena):\d+$/);
+    console.info(`[LocalSport] Arenaklubbar: ${arenaClubCatalog.size} kluster; ${arenaClubDisplayOverrides.size} visningsundantag; ${arenaClubDisplayPriorities.size} prioriteringar`);
+  }catch(err){
+    // Missing seasonal data must never disable the ordinary map or match list.
+    console.warn("[LocalSport] Kunde inte läsa arenaklubbregistret",err);
+  }
+}
+function arenaMapClubs(arena,showAll){
+  if(!showAll) return [];
+  // A display-only replacement. Never remove the original club links.
+  const selected=arena.sport==="hockey" && arenaClubDisplayOverrides.has(arena.key)
+    ? arenaClubDisplayOverrides.get(arena.key)
+    : arenaClubCatalog.get(arena.key) || [];
+  const count=club=>Number.isFinite(Number(club.homeMatches)) ? Math.max(0,Number(club.homeMatches)) : 0;
+  const ordered=[...selected].sort((a,b)=>count(b)-count(a) ||
+    a.name.localeCompare(b.name,"sv") || a.id.localeCompare(b.id,"sv"));
+  // A priority rule adds/pins the named club, retaining every other club.
+  // A replacement rule takes precedence if both are ever set on one key.
+  if(arena.sport!=="hockey" || arenaClubDisplayOverrides.has(arena.key)) return ordered;
+  const priority=arenaClubDisplayPriorities.get(arena.key) || [];
+  const existing=new Map(ordered.map(c=>[c.id,c]));
+  const pinned=new Set(priority.map(c=>c.id));
+  return [...priority.map(c=>existing.get(c.id)||c),...ordered.filter(c=>!pinned.has(c.id))];
+}
+function arenaClubLogoUrl(arena,club){
+  if(arena.sport==="hockey") return hockeyMapClubLogos.get(clubKey(club.name)) || "";
+  if(arena.sport==="football" && /^https:\/\/staticcdn\.svenskfotboll\.se\/img\/teamssm\/\d+\.png$/.test(club.logo || ""))
+    return club.logo;
+  return "";
+}
+function arenaClubLabel(arena,showAll){
+  const name='<span class="arena-label-row arena-club-name">'+escapeHtml(arena.name)+'</span>';
+  const clubs=arenaMapClubs(arena,showAll);
+  if(!clubs.length) return name;
+  const rows=[];
+  const maxLogosPerRow=6;
+  for(let i=0;i<clubs.length;i+=maxLogosPerRow){
+    const row=clubs.slice(i,i+maxLogosPerRow).map(club=>{
+      const url=arenaClubLogoUrl(arena,club);
+      const label=escapeHtml(club.name);
+      const image=url ? `<img src="${escapeHtml(url)}" alt="${label}" width="33" height="33" loading="lazy" decoding="async" onerror="this.hidden=true;this.nextElementSibling.hidden=false">` : "";
+      return `<span class="arena-club-logo" title="${label}">${image}<span class="arena-club-fallback"${url?" hidden":""}>${label}</span></span>`;
+    }).join("");
+    rows.push('<div class="arena-label-row arena-club-logo-row">'+row+'</div>');
+  }
+  return name+'<div class="arena-club-logos">'+rows.join("")+'</div>';
+}
+
+
+
+/* Greedy screen-space layout. Every accepted label is inside the viewport
+   and separated from all earlier labels, real arena dots and map controls.
+   A spatial grid keeps queries cheap even on a country-wide map.
+   Recompute from the original marker locations after every pan/zoom. */
+function packArenaLabels(items,width,height,blocked=[]){
+  const placed=new Map();
+  const gap=5, margin=5, cell=48;
+  if(width<=2*margin || height<=2*margin) return placed;
+  const bins=new Map();
+  function visit(r,fn){
+    const x0=Math.floor(r.x/cell), x1=Math.floor((r.x+r.w)/cell);
+    const y0=Math.floor(r.y/cell), y1=Math.floor((r.y+r.h)/cell);
+    for(let cy=y0;cy<=y1;cy++) for(let cx=x0;cx<=x1;cx++){
+      if(fn(cx+":"+cy)) return true;
+    }
+    return false;
+  }
+  function reserve(r){
+    visit(r,k=>{if(!bins.has(k)) bins.set(k,[]); bins.get(k).push(r);});
+  }
+  function intersects(a,b){
+    return a.x<b.x+b.w && a.x+a.w>b.x && a.y<b.y+b.h && a.y+a.h>b.y;
+  }
+  function collides(r){
+    const q={x:r.x-gap,y:r.y-gap,w:r.w+2*gap,h:r.h+2*gap};
+    return visit(q,k=>(bins.get(k)||[]).some(b=>intersects(q,b)));
+  }
+  const visible=items.filter(a=>Number.isFinite(a.x)&&Number.isFinite(a.y)&&
+    a.x>=0&&a.x<=width&&a.y>=0&&a.y<=height);
+  for(const a of visible){
+    const r=(a.radius||5)+1;
+    reserve({x:a.x-r,y:a.y-r,w:2*r,h:2*r});
+  }
+  for(const b of blocked){
+    if([b.x,b.y,b.w,b.h].every(Number.isFinite)&&b.w>0&&b.h>0) reserve(b);
+  }
+  const centerDistance=a=>(a.x-width/2)**2+(a.y-height/2)**2;
+  const order=[...visible].sort((a,b)=>Number(!!b.active)-Number(!!a.active)||
+    centerDistance(a)-centerDistance(b)||String(a.key).localeCompare(String(b.key),"sv"));
+  // Prefer east, north, south, west, then finer directions.
+  const angles=[0,-90,90,180,-45,45,-135,135,-22.5,22.5,-67.5,67.5,
+    -112.5,112.5,-157.5,157.5].map(d=>[Math.cos(d*Math.PI/180),Math.sin(d*Math.PI/180)]);
+  const maxDisplacement=Math.min(300,Math.max(100,Math.min(width,height)*.5));
+  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+  for(const a of order){
+    const w=Math.ceil(a.w), h=Math.ceil(a.h);
+    if(!(w>0&&h>0)||w>width-2*margin||h>height-2*margin) continue;
+    let best=null, bestDistance=Infinity;
+    const seen=new Set();
+    function tryAt(x,y){
+      x=clamp(Math.round(x),margin,width-w-margin);
+      y=clamp(Math.round(y),margin,height-h-margin);
+      const key=x+":"+y;
+      if(seen.has(key)) return;
+      seen.add(key);
+      const dx=a.x-clamp(a.x,x,x+w), dy=a.y-clamp(a.y,y,y+h);
+      const distance=Math.hypot(dx,dy);
+      if(distance>maxDisplacement||distance>=bestDistance) return;
+      const rect={x,y,w,h};
+      if(!collides(rect)){best=rect;bestDistance=distance;}
+    }
+    for(let extra=0;extra<=maxDisplacement;extra+=12){
+      for(const [ux,uy] of angles){
+        // Account for rectangle dimensions in each direction.
+        const support=Math.abs(ux)*w/2+Math.abs(uy)*h/2;
+        const d=support+(a.radius||5)+7+extra;
+        tryAt(a.x+ux*d-w/2,a.y+uy*d-h/2);
+      }
+      if(best) break;
+    }
+    // If radial candidates miss a gap, also try a coarse viewport grid
+    // around the marker. Never force a label into an occupied rectangle.
+    if(!best){
+      const x0=Math.max(margin,Math.floor(a.x-maxDisplacement-w));
+      const x1=Math.min(width-w-margin,a.x+maxDisplacement);
+      const y0=Math.max(margin,Math.floor(a.y-maxDisplacement-h));
+      const y1=Math.min(height-h-margin,a.y+maxDisplacement);
+      for(let y=y0;y<=y1;y+=16) for(let x=x0;x<=x1;x+=16) tryAt(x,y);
+    }
+    if(best){placed.set(a.key,best);reserve(best);}
+  }
+  return placed;
+}
+
+function suspendArenaLabels(){
+  if(!map || !map.getContainer) return;
+  map.getContainer().classList.add("arena-labels-moving");
+  if(arenaLabelFrame){cancelAnimationFrame(arenaLabelFrame);arenaLabelFrame=0;}
+  if(arenaLabelLeaders) arenaLabelLeaders.clearLayers();
+}
+function clearArenaLabelLayout(){
+  suspendArenaLabels();
+  if(arenaLabelObserver){arenaLabelObserver.disconnect();arenaLabelObserver=null;}
+  arenaLabelRecords=[];
+}
+function scheduleArenaLabels(){
+  if(!map || !map.getContainer || typeof requestAnimationFrame!=="function") return;
+  if(locationPickerActive || arenaLabelMotion || !document.body.classList.contains("map-view")) return;
+  if(arenaLabelFrame) return;
+  // Hide old placements until the new, collision-free layout is ready.
+  suspendArenaLabels();
+  arenaLabelFrame=requestAnimationFrame(()=>{
+    arenaLabelFrame=0;
+    if(!arenaLabelMotion&&!locationPickerActive&&document.body.classList.contains("map-view")) layoutArenaLabels();
+  });
+}
+// The collision rectangle remains conservative, but the leader terminates
+// on an actual painted row, including when that row is narrower than its neighbor.
+function nearestArenaLabelPoint(pos,rect,rows=[]){
+  let nearest=null,best=Infinity;
+  for(const row of rows.length?rows:[{x:0,y:0,w:rect.w,h:rect.h}]){
+    const x=Math.max(rect.x+row.x,Math.min(pos.x,rect.x+row.x+row.w));
+    const y=Math.max(rect.y+row.y,Math.min(pos.y,rect.y+row.y+row.h));
+    const distance=(x-pos.x)**2+(y-pos.y)**2;
+    if(distance<best){best=distance;nearest={x,y};}
+  }
+  return nearest;
+}
+
+function layoutArenaLabels(){
+  const container=map.getContainer(), size=map.getSize();
+  if(!size.x || !size.y || !container.clientWidth || !container.clientHeight) return;
+  if(arenaLabelObserver) arenaLabelObserver.disconnect();
+  // Let a name use the actual map width, up to 420px. Never force it wider.
+  if(container.style?.setProperty) container.style.setProperty("--arena-label-available-width",Math.max(1,size.x-10)+"px");
+  const dimensions=new Map(), items=[], records=new Map();
+  for(const rec of arenaLabelRecords){
+    const el=rec.marker.getTooltip()?.getElement();
+    if(!el) continue;
+    el.classList.remove("is-positioned");
+    const pos=map.latLngToContainerPoint(rec.latlng);
+    if(pos.x<0||pos.y<0||pos.x>size.x||pos.y>size.y) continue;
+    const w=el.offsetWidth,h=el.offsetHeight;
+    dimensions.set(el,[w,h]);
+    const outer=el.getBoundingClientRect();
+    const rows=[...el.querySelectorAll(".arena-label-row")].map(row=>{
+      dimensions.set(row,[row.offsetWidth,row.offsetHeight]);
+      const bounds=row.getBoundingClientRect();
+      return {x:bounds.left-outer.left,y:bounds.top-outer.top,w:bounds.width,h:bounds.height};
+    }).filter(row=>[row.x,row.y,row.w,row.h].every(Number.isFinite)&&row.w>0&&row.h>0);
+    items.push({key:rec.key,x:pos.x,y:pos.y,w,h,active:rec.active,radius:rec.radius});
+    records.set(rec.key,{...rec,el,pos,rows});
+  }
+  // Also avoid the zoom buttons, copyright/attribution, and Visa alla Arenor.
+  const origin=container.getBoundingClientRect();
+  const controls=[...container.querySelectorAll(".leaflet-control"),
+    ...container.parentElement.querySelectorAll(".map-control")];
+  const blocked=controls.map(el=>{
+    const r=el.getBoundingClientRect();
+    return {x:r.left-origin.left,y:r.top-origin.top,w:r.width,h:r.height};
+  }).filter(r=>r.w>0&&r.h>0);
+  const placed=packArenaLabels(items,size.x,size.y,blocked);
+  if(arenaLabelLeaders) arenaLabelLeaders.clearLayers();
+  for(const [key,r] of placed){
+    const rec=records.get(key);
+    // Leaflet normally positions the element at the true marker itself;
+    // move only its DOM element to the collision-free location.
+    L.DomUtil.setPosition(rec.el,map.containerPointToLayerPoint(L.point(r.x,r.y)));
+    rec.el.classList.add("is-positioned");
+    if(arenaLabelLeaders){
+      const {x,y}=nearestArenaLabelPoint(rec.pos,r,rec.rows);
+      L.polyline([rec.latlng,map.containerPointToLatLng(L.point(x,y))],{
+        color:"#475569",weight:1,opacity:.8,interactive:false,bubblingMouseEvents:false
+      }).addTo(arenaLabelLeaders);
+    }
+  }
+  // A fallback club name or late font/image load can change dimensions.
+  // Repack before exposing resized labels; positions alone never retrigger it.
+  if(typeof ResizeObserver==="function"){
+    arenaLabelObserver=new ResizeObserver(entries=>{
+      if(entries.some(({target})=>{
+        const old=dimensions.get(target);
+        return old&&(old[0]!==target.offsetWidth||old[1]!==target.offsetHeight);
+      })) scheduleArenaLabels();
+    });
+    for(const el of dimensions.keys()) arenaLabelObserver.observe(el);
+  }
+  container.classList.remove("arena-labels-moving");
+}
+
 function renderMap(activeArenas, preserveView=false){
   if(!map || locationPickerActive) return;
 
   const previousCenter = map.getCenter();
   const previousZoom = map.getZoom();
 
+  clearArenaLabelLayout();
   arenaLayer.clearLayers();
   updateMaxDistanceRing();
 
@@ -2858,7 +3251,7 @@ function renderMap(activeArenas, preserveView=false){
 
   const arenas = showAll
     ? allKnownArenas().map(a => activeByKey.has(a.key)
-      ? {...activeByKey.get(a.key),active:true,games:activeByKey.get(a.key).games.length}
+      ? {...a,active:true,games:activeByKey.get(a.key).games.length}
       : a)
     : activeArenas.map(a => ({...a, active:true, games:a.games.length}));
 
@@ -2886,21 +3279,27 @@ function renderMap(activeArenas, preserveView=false){
       ? `<br>${gameCount} matcher valt datum<br><a href="#" onclick="goToArenaFromMap(${escapeHtml(JSON.stringify(arena.key))});return false;">Visa matcher i listan</a>`
       : `<br>Ingen match valt datum`;
 
+    const clubs=arenaMapClubs(arena,showAll);
+    const clubHeading=arena.sport==="hockey" && (arenaClubDisplayOverrides.has(arena.key)||arenaClubDisplayPriorities.has(arena.key)) ? "Klubbar:" : "Hemmaklubbar:";
+    const clubsText=clubs.length ? "<br><b>"+clubHeading+"</b> "+clubs.map(c=>escapeHtml(c.name)).join(", ") : "";
     marker.bindPopup(`
       <b>${escapeHtml(arena.name)}</b><br>
       ${escapeHtml(arena.address || "")}<br>
       Avstånd: ${dist}
-      ${gamesText}
+      ${gamesText}${clubsText}
     `);
 
-    marker.bindTooltip(escapeHtml(arena.name), {
+    marker.bindTooltip(arenaClubLabel(arena,showAll), {
       permanent:true,
+      opacity:1,
       direction:"right",
       offset:[8,0],
-      className:"field-label"
+      className:clubs.length ? "field-label arena-label-managed has-clubs" : "field-label arena-label-managed"
     });
 
     marker.addTo(arenaLayer);
+    arenaLabelRecords.push({key:arena.key,marker,latlng:[arena.lat,arena.lon],
+      active:arena.active,radius:arena.active?7:5});
     bounds.push([arena.lat, arena.lon]);
   }
 
@@ -2909,6 +3308,7 @@ function renderMap(activeArenas, preserveView=false){
   } else {
     map.setView([CURRENT_LOCATION.lat, CURRENT_LOCATION.lon], 11, { animate:false });
   }
+  scheduleArenaLabels();
 }
 
 async function csvFile(url, required){
@@ -2937,8 +3337,8 @@ async function loadFootballGames(){
     REQUIRED.homeName, REQUIRED.awayName, REQUIRED.cluster, REQUIRED.lat, REQUIRED.lon]);
   const games = rows.map(row=>{
     const game = Object.fromEntries(Object.entries(REQUIRED).map(([field,column])=>[field,row[column] || ""]));
-    return {...game,sport:"football",arenaKey:"football:"+game.cluster,
-      lat:coordinate(game.lat),lon:coordinate(game.lon)};
+    const lat=coordinate(game.lat),lon=coordinate(game.lon);
+    return {...game,sport:"football",arenaKey:footballArenaKey(game.cluster,lat,lon),lat,lon};
   }).filter(g=>validDate(g.date) && g.time && g.cluster && validCoordinates(g.lat,g.lon));
   console.info(`[LocalSport] Fotboll: ${games.length}/${rows.length} matcher med arena`);
   return {games,dates:rows.map(r=>r[REQUIRED.date]).filter(validDate)};
@@ -3016,6 +3416,7 @@ async function loadHockeyGames(){
   }
   hockeyArenaLocations=[...locations.values()];
   const clubLogos=await loadHockeyClubLogos(clubs);
+  hockeyMapClubLogos=clubLogos;
   const games=[];
   for(const row of rows){
     const arena=arenaIndex.get(row.arena_nbr);
@@ -3276,6 +3677,7 @@ scroll.addEventListener("scroll", updateStickyArena, { passive:true });
     buildHockeySeriesTree();
     syncSettingsPanel();
     await buildLocationOptions();
+    await loadArenaClubCatalog();
     render();
   } catch(err){
     console.error(err);
