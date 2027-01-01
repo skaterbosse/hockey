@@ -54,6 +54,8 @@ class Registry:
         expected={'NHLPlayerID':'8482766','AHLPlayerID':'9669','EliteProspectsPlayerID':'486944'}
         if any(key(r['Name'])!='williamstromgren' or any(r[k] and r[k]!=v for k,v in expected.items()) for r in rows):raise ValueError('Strömgren identity conflict')
         if not all(any(r[k]==v for r in rows) for k,v in expected.items()):return
+        if len({r.get('FlashscorePlayerID') for r in rows if r.get('FlashscorePlayerID')})>1:
+            raise ValueError('Strömgren Flashscore identity conflict')
         target=max(rows,key=lambda r:(r['LastTeamSource']=='GAME',r['LastGameDate']))
         for r in rows:
             if r is not target:
@@ -74,8 +76,8 @@ class Registry:
             if not r['IdentitySource']:
                 self.change(r,IdentitySource='EXISTING_REGISTER_ID' if r['NHLPlayerID'] or r['AHLPlayerID'] else 'EP')
     def validate(self):
-        for field in ('NHLPlayerID','AHLPlayerID','EliteProspectsPlayerID'):
-            ids=[r[field] for r in self.rows if r[field]]
+        for field in ('NHLPlayerID','AHLPlayerID','EliteProspectsPlayerID','FlashscorePlayerID'):
+            ids=[r[field] for r in self.rows if r.get(field)]
             if len(ids)!=len(set(ids)):raise ValueError('Duplicate '+field)
     def change(self,r,**values):
         if any(r.get(k)!=v for k,v in values.items()):r.update(values);r['LastUpdated']=date.today().isoformat()
@@ -84,6 +86,13 @@ class Registry:
         for p in profiles:
             eid=p['EPPlayerID']; r=byid.get(eid)
             if r is None:
+                # A later EP refresh must not create a duplicate of a Flashscore-only
+                # identity. A name match alone is not enough to assign an EP ID.
+                if any(x.get('FlashscorePlayerID') and not x['EliteProspectsPlayerID']
+                       and key(x['Name'])==key(p['PlayerName'])
+                       and (not pos(p['Position']) or not pos(x['Position']) or pos(x['Position'])==pos(p['Position']))
+                       for x in self.rows):
+                    print('IDENTITY REVIEW possible EP link to Flashscore identity',eid,p['PlayerName']);continue
                 r=dict.fromkeys(self.fields,'');r.update(Name=p['PlayerName'],Nationality='SWE',EliteProspectsPlayerID=eid,IdentitySource='EP');self.rows.append(r);byid[eid]=r
             if pos(p['Position']) and not r['Position']:self.change(r,Position=pos(p['Position']))
         for league in ('NHL','AHL'):

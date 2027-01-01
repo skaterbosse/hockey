@@ -131,6 +131,31 @@ jobs:
         if: steps.schedule.outputs.mode != ''
         run: python statsByDate/scripts/runMeasuredStep.py --stage quality_after -- python statsByDate/scripts/validateGameQuality.py --recent --production
 
+      # Optional daily identity refresh. A failed or partial source snapshot
+      # must not block publication of already fetched match statistics.
+      - name: Refresh Swedish players from Flashscore
+        id: flashscore
+        if: steps.schedule.outputs.mode == 'daily' && vars.FLASHSCORE_DAILY_ENABLED == 'true'
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 180s python -m pip install lxml playwright
+          timeout 240s python -m playwright install --with-deps chromium
+          SNAPSHOT="$(mktemp -d "$RUNNER_TEMP/flashscore.XXXXXX")"
+          timeout 600s python statsByDate/scripts/runMeasuredStep.py --stage flashscore_fetch -- python statsByDate/scripts/getFlashscoreSwedes.py --fetch --permission-confirmed --out-dir "$SNAPSHOT"
+          python statsByDate/scripts/mergeFlashscoreSwedes.py --snapshot-dir "$SNAPSHOT" --apply | tee "$SNAPSHOT/merge.log"
+          echo "snapshot=$SNAPSHOT" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Flashscore candidate report
+        if: steps.flashscore.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: statsbydate-flashscore-daily
+          path: ${{ steps.flashscore.outputs.snapshot }}
+          retention-days: 30
+
       - name: Generate dynamic schedule
         if: steps.schedule.outputs.mode != ''
         run: |
