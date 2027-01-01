@@ -1,6 +1,6 @@
 #!/bin/bash
 set -eu
-# v1.5: dry-run, isolated publication rehearsal, production.
+# v1.7: dry-run, isolated rehearsal, stateful GitHub Pages publication.
 if [[ $# != 2 || ( "$1" != --dry-run && "$1" != --publish && "$1" != --publish-test ) ]]; then
   echo 'Användning: updateTeamRosters.sh {--dry-run|--publish-test|--publish} INSAMLINGSKATALOG' >&2
   exit 2
@@ -13,10 +13,8 @@ import hashlib, time, urllib.request, fcntl
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
-
 def require(ok, msg):
     if not ok: raise RuntimeError(msg)
-
 def norm(s): return unicodedata.normalize('NFC', s)
 def run(*args): subprocess.run([str(x) for x in args], check=True, cwd=root)
 work = None
@@ -29,7 +27,6 @@ def git(*args):
 def clean():
     require(not git('status','--porcelain','--untracked-files=no'), 'Spårade ändringar finns. Commit eller hantera dem först.')
 def digest(p): return hashlib.sha256(p.read_bytes()).hexdigest()
-
 def publication_extras():
     paths=('ep_rosters/output','SeriesAndTeams.html')
     def listing(*flags):
@@ -40,7 +37,6 @@ def publication_extras():
     allowed={x for x in ignored if re.fullmatch(r'ep_rosters/output/(?:alla_spelare|lag_summering)_\d{4}-\d{4}_diff_\d{8}(?:_\d{6})?\.txt',x) and (root/x).is_file() and not (root/x).is_symlink()}
     require(not extras-allowed,'Oväntade ospårade filer i publiceringsområdet: '+', '.join(sorted(extras-allowed)))
     return {x:digest(root/x) for x in allowed}
-
 try:
     root = Path(subprocess.check_output(['git','rev-parse','--show-toplevel'], text=True).strip()).resolve()
     source = Path(sys.argv[1]).expanduser().resolve(strict=True)
@@ -52,6 +48,10 @@ try:
         require(git('rev-parse','--abbrev-ref','@{upstream}')=='origin/main', 'Kräver origin/main')
         if production:
             require(shutil.which('gh'), 'GitHub CLI saknas')
+            require((root/'scripts/teamRosterPages.py').is_file(), 'Saknar scripts/teamRosterPages.py')
+            require(not (source/'publication.json').exists(), 'Insamlingen har redan publiceringsstatus; använd teamRosterPages.py --resume')
+            sys.path.insert(0,str(root/'scripts'))
+            import teamRosterPages
             run('gh','auth','status')
             require(git('remote','get-url','origin').rstrip('/').endswith('skaterbosse/hockey.git') or git('remote','get-url','origin').rstrip('/').endswith('skaterbosse/hockey'), 'Fel origin')
             lock=open(Path(git('rev-parse','--absolute-git-dir'))/'teamroster.lock','a')
@@ -240,38 +240,22 @@ try:
             print('[OK] Lokal testcommit:',sha)
             print('[SKIP] Extern push, Pages och radering')
         else:
+            phase='publication-state'
+            state=teamRosterPages.begin(source,work,sha,originals,base_sha)
             phase='push'
             run('git','push','origin','HEAD:main')
+            teamRosterPages.mark_pushed(source,state)
             phase='Pages'
-            # Manual workflow checks out current main. Match the exact run via dispatch response.
-            repo='skaterbosse/hockey'
-            result=subprocess.check_output(['gh','api','--method','POST',f'repos/{repo}/actions/workflows/DeployPagesOnly.yml/dispatches','-f','ref=main','-F','return_run_details=true'],cwd=root,text=True)
-            details=json.loads(result)
-            run_id=details.get('workflow_run_id') or details.get('id')
-            require(run_id,'Ingen entydig workflow-run returnerades; kontrollera Actions manuellt')
-            run('gh','run','watch',str(run_id),'--repo',repo,'--exit-status')
-            phase='verify'
-            wanted=digest(work/'SeriesAndTeams.html')
-            for attempt in range(12):
-                try:
-                    req=urllib.request.Request('https://www.localsport.se/SeriesAndTeams.html?teamroster='+sha+'&attempt='+str(attempt),headers={'Cache-Control':'no-cache'})
-                    with urllib.request.urlopen(req,timeout=20) as response: actual=hashlib.sha256(response.read()).hexdigest()
-                    if actual==wanted: break
-                except Exception as e: print('Verifiering:',e,flush=True)
-                time.sleep(10)
-            else: raise RuntimeError('Publicerad HTML matchar inte; original behålls')
-            print('[OK] Publicerad HTML verifierad med SHA-256',flush=True)
-            phase='cleanup'
-            # Only selected, unchanged originals; leave duplicates and unrelated HTML intact.
-            for p,h in originals.items():
-                require(p.is_file() and not p.is_symlink() and digest(p)==h,'Original ändrat: '+str(p))
-            for p in originals: p.unlink()
-            print('[OK] Validerade HTML-original raderade; metadata och övriga filer kvar')
+            teamRosterPages.finish(root,source,state)
         print('Slutförd:',work)
 except Exception as e:
     print('FEL:',e,file=sys.stderr)
     if work: print('Arbetskopior kvar:',work,file=sys.stderr)
     print('Avbrutet i steg:',phase,file=sys.stderr)
+    if phase in ('push','Pages') and production:
+        print('Publiceringsstatus:',source/'publication.json',file=sys.stderr)
+        print('Återuppta endast publiceringssteget:',file=sys.stderr)
+        print('  python3 scripts/teamRosterPages.py --resume '+repr(str(source)),file=sys.stderr)
     print('Kontrollera git status och arbetskopior innan omkörning. Ingen automatisk återställning.',file=sys.stderr)
     sys.exit(1)
 PY
